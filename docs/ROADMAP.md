@@ -18,11 +18,15 @@ The [engineering plan](PROJECT_PLAN.md) defines the gates in section 5. This tra
 
 | Task | Status | Evidence needed |
 | --- | --- | --- |
-| M0-T01 · Scope and stack | IN_PROGRESS | Owner review of [ADR-001](adr/001-scope-and-stack.md) and recorded decision |
-| M0-T02 · Feed and rights | NOT_STARTED | ADR-002, account and REST/stream checks, private display and retention terms. Unclear rights block live integration. |
+| M0-T01 · Scope and stack | DONE | Owner confirmed scope and stack in [ADR-001](adr/001-scope-and-stack.md). Continuous operation preferred. Host selection deferred to the M6 test. |
+| M0-T02 · Feed and rights | IN_PROGRESS | [ADR-002](adr/002-market-data.md) records owner requirements. Provider choice, account checks, display and retention rights remain open. |
 | M0-T03 · Storage | NOT_STARTED | ADR-003 covering durable state, sampling, source separation and retention subject to rights |
 | M0-T04 · Hardware | NOT_STARTED | ADR-004, compatible priced parts, power calculations and one-panel test plan. Purchases require approval. |
 | M0-T05 · System outline | NOT_STARTED | Use cases, data model, protocol outline and threat model reviewed against the decisions |
 | M0-T06 · Gate review | NOT_STARTED | Owner approval of plan and tracker, evidence links and owner explanation of coverage and backend responsibilities |
 
 Record each deferred decision with its owner, resolution condition and affected milestone. Resolve safety and usage questions before starting dependent work. Synthetic development can proceed independently of live rights.
+
+## M1 workflow verification
+
+The four [repository skills](../README.md#repository-skills) passed the skill-creator structural validator during M0. In a fresh session, verify discovery and test automatic selection for planning an issue, running checks, reviewing a diff and auditing milestone closure. Check that a general design question triggers none of these workflows. Record actual selections and handoff quality before closing this M1 task.
