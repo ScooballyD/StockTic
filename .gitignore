@@ -1,0 +1,71 @@
+# Personal learning notes
+/docs/learning-log.md
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+!.env.*.example
+.envrc
+secrets/
+*.key
+*.pem
+*.p12
+*.pfx
+/compose.override.yaml
+/compose.override.yml
+
+# Private provider captures, database state and backups
+/data/
+/captures/
+/backups/
+/pgdata/
+*.dump
+*.pgpass
+
+# Logs, temporary files and machine-specific settings
+*.log
+*.tmp
+*.swp
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/
+/.codex/
+/tmp/
+
+# Go binaries, profiling and test output
+/backend/bin/
+/backend/server
+/backend/server.exe
+*.test
+*.test.exe
+*.prof
+coverage.out
+coverage.html
+coverage/
+
+# Web dependencies, build output and browser test reports
+node_modules/
+/web/dist/
+.vite/
+*.tsbuildinfo
+playwright-report/
+test-results/
+
+# Python environments, packaging and test caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+/device/build/
+/device/dist/
