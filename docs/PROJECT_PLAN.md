@@ -3,7 +3,7 @@
 **Version:** 1.0 — revised engineering baseline  
 **Date:** 2026-12-17  
 **Status:** Revised baseline; technical spikes and workflow details pending  
-**Owner:** Project developer  
+**Owner:** ScooballyD  
 **Canonical location:** `docs/PROJECT_PLAN.md`  
 
 ## 1. Project charter
@@ -14,10 +14,10 @@ The project serves two purposes: a useful personal market display and demonstrab
 
 ### Success at release
 
-- A reproducible local installation works with synthetic market data without credentials or hardware.
+- A reproducible local installation works with synthetic market data.
 - A private installation ingests a licensed market feed, displays a configurable watchlist, and handles outages without misrepresenting old data as current.
 - A physical ticker and browser-based simulator consume the same documented server protocol.
-- Historical observations, watchlists, and configuration persist across service restarts.
+- The watchlist and settings survive restarts. Recover daily reference closes or show change as unavailable.
 - Automated tests, CI, architecture decisions, failure-recovery demonstrations, and measured performance support a credible public portfolio.
 
 ### Initial scope and assumptions
@@ -25,7 +25,7 @@ The project serves two purposes: a useful personal market display and demonstrab
 | Decision | Proposed baseline | Status |
 |---|---|---|
 | Asset coverage | US-listed equities and ETFs; up to 20 active symbols initially | Proposed |
-| Data source | Alpaca Basic, subject to usage terms and entitlement validation; synthetic provider always available | Proposed |
+| Data source | Finnhub Free and deterministic synthetic mode | Owner selected, account validation pending |
 | Display | Indoor, horizontal, full-color HUB75 LED matrix; 32 pixels high; scalable width | Target: 24–36 in, $150–$300 total hardware; verify BOM in M0 |
 | Users | One owner; one watchlist to start; one or more read-only display clients | Proposed |
 | Hosting | Local/LAN-first; public source and credential-free synthetic demo; remote access deferred | Proposed |
@@ -33,7 +33,7 @@ The project serves two purposes: a useful personal market display and demonstrab
 | Runtime AI | None | Proposed |
 | Source repository | Public source code; no keys, private data, or unlicensed market datasets | Proposed |
 
-**Out of scope for v1:** brokerage integration, order execution, trading signals, news aggregation, options, cryptocurrencies, mobile apps, multi-tenant SaaS, full tick-history archives, Kubernetes, and paid consolidated exchange feeds unless specifically approved. Do not introduce these before the core release is complete.
+**Out of scope for v1:** brokerage integration, order execution, trading signals, news aggregation, options, cryptocurrencies, mobile apps, multi-tenant SaaS, historical charts and price archives, Kubernetes, and paid consolidated exchange feeds unless specifically approved. Do not introduce these before the core release is complete.
 
 ## 2. Technology stack and integrations
 
@@ -44,56 +44,38 @@ The project serves two purposes: a useful personal market display and demonstrab
 | Backend | Go, current supported stable release | Strong typing, concurrency, cancellation, networking, single binary; diversify portfolio beyond Python and Java |
 | HTTP API | Go `net/http`, middleware; add a small router only if justified | Minimal dependencies, standard-library fundamentals |
 | Streaming | `github.com/coder/websocket` (validate and pin at setup) | WebSocket client/server; explicit reconnection and bounded buffering |
-| Market adapter | Alpaca REST + WebSocket; direct protocol or official Go SDK behind interface | Private live feed, historical daily bars, symbol subscription; learn protocol before choosing SDK |
-| Storage | PostgreSQL, supported stable major; `pgx/v5`, `sqlc`, `goose` migrations | Durable settings, watchlists, sampled history; SQL and transactional correctness |
-| Web dashboard | React + TypeScript + Vite, TanStack Query for REST state; ECharts or Lightweight Charts after spike | Small UI for watchlists, configuration, feed health, and ticker simulator |
+| Market adapter | Finnhub REST and WebSocket behind the provider interface | Daily reference prices and trade subscriptions |
+| Storage | SQL engine and migration tooling under review in M0-T03 | Watchlist, settings and only necessary permitted daily references |
+| Web dashboard | React + TypeScript + Vite, built-in state, browser `fetch` and WebSocket | Watchlist, settings, diagnostics and ticker preview |
 | Display application | Python 3, Pillow, compatible HUB75 library (prefer `rpi-rgb-led-matrix` Python bindings after hardware spike) | Native matrix rendering separated from business logic; reusable rendering interface |
 | Hardware | Raspberry Pi 4 preferred, Pi 5 only if justified by compatibility spike; compatible level-shifting matrix adapter, HUB75 panels | Pi model selected only after compatibility and cost checks |
-| Development environment | Windows + WSL2 (Linux), Git, Docker Compose, editor/Codex | Consistent build environment; PostgreSQL container; reproducible Linux deployment |
+| Development environment | Windows + WSL2 (Linux), Git, editor/Codex | Native development by default. Evaluate Docker Compose alongside the database choice. |
 | API contracts | OpenAPI 3.x for REST; JSON Schema plus examples for WebSocket protocol | Clear integration boundaries and agent-readable contracts |
-| Backend testing | Go `testing`, `httptest`, race detector, Testcontainers integration tests with real PostgreSQL | Unit, protocol, database and concurrency validation |
+| Backend testing | Go `testing`, `httptest`, race detector, integration tests with the selected SQL engine | Unit, protocol, database and concurrency validation |
 | Frontend testing | Vitest, React Testing Library; Playwright smoke test | User behavior and end-to-end checks |
 | Device testing | pytest, fake framebuffer, deterministic clock | Test rendering without physical GPIO |
-| CI/CD | GitHub Actions; immutable release artifacts and versioned container images | Validate every PR; repeatable delivery |
-| Runtime operations | Go structured `slog`, health endpoints, Prometheus + Grafana in M7 | Diagnose lag, errors, reconnects and service health |
+| CI/CD | GitHub Actions and versioned release artifacts | Validate every PR and reproduce releases without requiring a container image |
+| Runtime operations | Go `slog`, health endpoints and built-in counters | Diagnose connection failures, rejected updates and delivery delays |
 
-Use stable supported releases and lock exact versions in `go.mod`, frontend lockfile, device dependency lock, Docker image tags/digests and CI configuration after verifying compatibility in M0. Do not pin speculative version numbers in this plan. Prefer native standard-library facilities over adding dependencies solely for resume keywords.
+Pin stable, tested versions in dependency manifests, lockfiles and CI configuration. Pin image versions and digests where containers are used. Prefer standard-library facilities when they meet the requirements.
 
-### Additional engineering tools and alternatives
+### Tooling and future considerations
 
-| Area | Choice and rationale | Closest alternative / adoption trigger |
-|---|---|---|
-| Backend language | Go: concurrency, cancellation, networking, compiled deployment; new learning domain | Python/FastAPI for rapid development; Java/Spring for enterprise conventions; Rust for tighter systems constraints |
-| API and transport | net/http + coder/websocket; standard-library learning and persistent bidirectional streams | Chi if routing complexity warrants; SSE if only server-to-client traffic is needed; MQTT for a future fleet |
-| Database | PostgreSQL + pgx + sqlc + goose; explicit SQL, generated typed access, migrations | SQLite for single-device simplicity; GORM for ORM convenience; TimescaleDB if measured time-series needs justify it |
-| Web | React/TypeScript/Vite + TanStack Query; type safety and conventional client architecture | Vue/Svelte; Next.js is unnecessary with a separate Go API |
-| Charts | Evaluate ECharts vs Lightweight Charts with sampled data and license/attribution checks | Select one in M5; do not install both by default |
-| Device | Python + Pillow + native matrix driver; Linux device service | ESP32/C++ for more embedded depth but more firmware complexity |
-| Validation | golangci-lint, govulncheck, Gitleaks, ESLint/Prettier, Ruff, pytest, Vitest, Testing Library, Playwright, k6 | Native checks first; add wrappers only where useful; pin tool versions |
-| Observability | slog first, Prometheus/Grafana in M7 | OpenTelemetry tracing only if an actual diagnostic need emerges |
-| Tooling | WSL2, Docker Compose, GitHub Actions; optional Dev Container | Native Linux, Podman, GitLab CI; no Kubernetes |
+Use the Go integration harness for load and failure tests. Evaluate golangci-lint, govulncheck, Gitleaks, ESLint/Prettier and Ruff alongside the component test tools. Pin approved tools and avoid redundant wrappers.
 
-### Optional integrations (only after v1)
+Defer TanStack Query until repeated caching or synchronization problems justify it. Revisit Prometheus and Grafana if the built-in diagnostics cannot answer operational questions. Consider k6 only if the Go harness cannot reproduce a required workload.
 
-| Integration | When it becomes justified |
-|---|---|
-| Redis | Multiple backend instances require shared cache or fan-out; measure the need first |
-| Cloud hosting / reverse proxy | Owner explicitly needs remote access; use HTTPS and authentication |
-| Alerts (email/webhook) | Core data is reliable; add rule evaluation, idempotence and delivery retries |
-| Second market-data provider | Need broader coverage, redundancy, or a provider-comparison experiment |
-| Backtesting service | Stable normalized data model and licensed historical dataset are available |
-| MQTT | Device fleet or IoT messaging requirements justify a broker; WebSocket is sufficient initially |
+Keep v1 local and single-provider. Revisit remote hosting, alerts, extra providers or fleet infrastructure only for a demonstrated use case after v1.
 
 ### Market-data provider decision
 
-Alpaca Basic currently lists a free US equity/ETF feed from IEX, a 30-symbol WebSocket subscription cap, 200 historical REST requests per minute, and restrictions on recent historical data. The paid tier currently lists $99/month and broader exchange coverage. This makes Basic a plausible starting point, not a full-market quote service. Confirm account entitlements, retention rights, permitted private display, and terms before enabling live ingestion. Do not assume an API subscription licenses public display or redistribution.
+The owner selected Finnhub Free for M0-T02.4. Verify account coverage, delay, private display rights and use of daily references before integration. See [ADR-002](adr/002-market-data.md) and the [provider comparison](research/market-data-providers.md).
 
 - Set a configurable active-symbol cap of 20, including any reference symbols. Enforce the provider limit centrally; clients do not open individual provider connections.
-- Use the IEX feed explicitly and identify it visibly. Use last eligible trade price, not bid/ask midpoint, for the ticker. Do not label IEX prices as consolidated market prices.
+- Display the last eligible trade, source, delay and verified coverage. Never imply consolidated coverage without evidence.
 - Retrieve previous regular-session close using an authorized, consistent provider/feed basis; compute change only when the baseline and current observation are compatible. Document adjustment and corporate-action handling; if an adjusted baseline is not reliable, display change as unavailable. Do not invent missing values.
 - Default to synthetic mode when running the public demo or automated tests. Synthetic data must be unmistakably labeled and deterministically generated. Do not commit captured live payloads, even as fixtures, without explicit permission.
 - No live feed is required to develop, test, install, or review the repository. Provider credentials stay server-side. Disable unnecessary trading access where possible; do not implement order endpoints.
-- A second provider is a future extension, not a prerequisite. Evaluate pricing, coverage, session semantics, timestamp precision, rate limits, and licensing before adding one.
 
 ## 3. System architecture
 
@@ -101,12 +83,11 @@ Alpaca Basic currently lists a free US equity/ETF feed from IEX, a 30-symbol Web
 
 ```mermaid
 flowchart TD
-    A[Alpaca REST and WebSocket] --> B[Provider adapter]
+    A[Finnhub REST and WebSocket] --> B[Provider adapter]
     S[Synthetic market provider] --> B
     B --> C[Normalize / validate / track feed state]
     C --> D[Latest-price state and bounded fan-out]
-    C --> E[Sampled history writer]
-    E --> F[(PostgreSQL)]
+    C <--> F[(SQL configuration and optional daily references)]
     F --> G[Go HTTP API and streaming gateway]
     D --> G
     G --> H[React dashboard and simulator]
@@ -116,14 +97,14 @@ flowchart TD
     G --> L[Health and metrics]
 ```
 
-Start with a **modular monolith**: one Go service with explicit internal interfaces, one database, one browser client, and a separate device process. Run the backend, database, and web UI on a development machine or designated host; the Pi is a replaceable network client. A single binary is simpler to operate and debug than multiple microservices. Do not split deployments until an observed requirement demands it.
+Start with a **modular monolith**. One Go service owns market processing and database access. The browser and Python renderer use the same protocol whether the service runs on the Pi or a separate host. Validate single-Pi operation before selecting a permanent host.
 
 ### Data ownership and processing
 
 - Market adapter owns authentication, subscriptions, reconnect/backoff, REST baseline retrieval, and raw-provider translation.
 - Domain layer owns normalized market observations, decimal arithmetic, ordering, change calculation, feed status, and market-session interpretation. Use exact decimal arithmetic or explicitly scaled integers; publish prices as decimal strings in JSON. Preserve UTC source timestamps separately from receipt time; use America/New_York only for US trading calendar rules.
 - Latest-price state owns one latest eligible observation per symbol; ignore duplicate or older updates for state replacement and count them. Do not claim exactly-once delivery. A bounded, latest-value-per-symbol fan-out coalesces updates for slow clients, avoiding unlimited queues. Clients receive an authoritative snapshot on connection/reconnection and apply revisioned updates thereafter.
-- Persistence owns watchlists, display settings, daily reference closes, sampled price observations and schema migrations. Sample at most once per minute per active symbol in v1; do not present the archive as complete tick history. Default retention: 30 days, conditional on data rights. Database writes run outside the hot delivery path; bounded queue, observable drops/failures, recovery and explicit policy.
+- Persist the watchlist and settings. Keep latest observations in memory. Recover only the reference closes needed under [ADR-002](adr/002-market-data.md). Exclude periodic price sampling, per-trade writes and archives.
 - Client apps own presentation only. They do not possess upstream API credentials or independently calculate authoritative changes. The hardware scroll loop runs independently of feed updates; renderer updates must not block network IO.
 - Separate upstream connection health, market session status, data source and per-symbol observation freshness. A quiet or closed market is not equivalent to a broken stream. During scheduled sessions, old observations get an age indicator; during disconnection retain the last known observation with a visible stale/offline label. Use exchange holiday/early-close calendar data, not weekdays alone.
 
@@ -136,7 +117,6 @@ Start with a **modular monolith**: one Go service with explicit internal interfa
 | `PUT /api/v1/watchlist` | Validate symbols and cap; update configuration and reconcile subscriptions |
 | `GET /api/v1/settings` | Display configuration |
 | `PUT /api/v1/settings` | Validate and persist display preferences |
-| `GET /api/v1/history/{symbol}` | Bounded time range and granularity; sampled history, not complete tape |
 | `GET /healthz`, `GET /readyz`, `GET /metrics` | Process liveness, dependency readiness, and internal operational metrics |
 | `GET /api/v1/stream` (WebSocket upgrade) | Initial snapshot, followed by revisioned quote/status/config updates |
 
@@ -164,10 +144,10 @@ Use a message envelope with `type`, `schema_version`, `stream_epoch`, `revision`
 
 ### Security and deployment
 
-- Bind development services to loopback by default. Private LAN access requires explicit configuration, authenticated owner mutation routes and authenticated device access. Use TLS on untrusted networks; do not expose PostgreSQL, metrics, or administrative APIs publicly.
-- Use scoped device credentials separate from owner credentials; device permissions are read-only. For a private v1, a server-issued high-entropy token can suffice; avoid query-string secrets and redact sensitive headers. Browser auth uses an appropriate secure session mechanism; protect state-changing requests against CSRF when cookie-based. Document trust boundaries and credential rotation.
-- Validate all user input, limit request sizes and history windows, enforce WebSocket origin and connection limits, and keep provider secrets in environment or protected runtime secret storage. `.env.example` contains placeholders only; `.gitignore` excludes local secrets. Do not send keys or private payloads to coding agents.
-- Use Docker Compose for backend/database/web development. Use a dedicated Pi service under `systemd` for device autostart and reconnect; isolate native GPIO permissions and keep the backend unprivileged. Document recovery, log inspection, and database backup/restore. Public deployment, if selected, must have synthetic data only unless rights are confirmed.
+- Bind development services to loopback by default. Private LAN access requires explicit configuration, authenticated owner mutation routes and authenticated device access. Use TLS on untrusted networks; do not expose the database, metrics, or administrative APIs publicly.
+- Keep renderer access read-only. For a single Pi, evaluate a loopback-only renderer connection in the M0-T05 threat model. Check local processes, browser origins and LAN isolation before simplifying credentials. Until approved, use separate scoped device credentials. Always authenticate networked devices and owner changes. Protect cookie-based mutations against CSRF, keep tokens out of URLs, redact sensitive headers and document credential rotation.
+- Validate all user input, limit request sizes, enforce WebSocket origin and connection limits, and keep provider secrets in environment or protected runtime secret storage. `.env.example` contains placeholders only; `.gitignore` excludes local secrets. Do not send keys or private payloads to coding agents.
+- Document one supported development path based on ADR-003. Keep a small optional Docker exercise for reproducibility, such as running the synthetic backend in isolation. Use `systemd` for Pi autostart and recovery, isolate GPIO permissions and keep the backend unprivileged. Document log inspection and database backup/restore. Any public demo uses synthetic data only.
 
 ## 4. Hardware and visual behavior
 
@@ -188,8 +168,8 @@ Every milestone is an ordered set of issue-sized tasks. Status: `NOT_STARTED`, `
 | M0 | Scope and technical validation | Approved scope, contracts outline, provider and hardware spike plan | NOT_STARTED |
 | M1 | Repository and reproducible foundation | Clone-to-running synthetic-ready skeleton, green CI | NOT_STARTED |
 | M2 | Domain and synthetic streaming | Deterministic feed reaches API and two clients; fault tests pass | NOT_STARTED |
-| M3 | Persistence and configuration | Watchlist/settings/history survive restart; migration and DB tests pass | NOT_STARTED |
-| M4 | Live provider integration | Private authorized IEX data flows; simulated provider failures handled | NOT_STARTED |
+| M3 | Persistence and configuration | Watchlist and settings survive restart; migration and DB tests pass | NOT_STARTED |
+| M4 | Live provider integration | Private authorized Finnhub data flows; simulated provider failures handled | NOT_STARTED |
 | M5 | Web control panel and ticker preview | Owner controls watchlist and settings; preview recovers after reconnect | NOT_STARTED |
 | M6 | Device client and physical display | Same protocol renders on simulator and Pi; hardware soak and restart pass | NOT_STARTED |
 | M7 | Reliability, security and deployment | Load/fault/security checklist and measurable targets pass | NOT_STARTED |
@@ -208,34 +188,34 @@ Every milestone is an ordered set of issue-sized tasks. Status: `NOT_STARTED`, `
 ### M1 — Build the foundation
 
 - [ ] Create monorepo, concise root and necessary component AGENTS.md files, initial skills, contribution rules, PR/issue templates and ADR directory; establish branch protection where available.
-- [ ] Pin Go, Node, Python and database tooling; define `make` or equivalent task commands and Docker Compose.
+- [ ] Pin Go, Node, Python and selected database tooling. Define one set of task commands. Include Compose only if ADR-003 identifies a setup benefit.
 - [ ] Implement Go service bootstrap, config parsing, structured logging, health/readiness endpoints; React and Python skeletons.
 - [ ] Create CI running formatting, linting, unit tests, builds, and secret scanning; no live API credentials.
 - [ ] Document local setup and execute it from a clean clone.
 
-**Gate:** a fresh clone with documented prerequisites launches service and database, health responds, CI is green, and all commands work without paid services. Owner writes or reviews bootstrap and config loading and can trace process startup.
+**Gate:** a fresh clone with documented prerequisites launches the service with working database access, health responds, CI is green, and all commands work without paid services. Owner writes or reviews bootstrap and config loading and can trace process startup.
 
 ### M2 — Implement the market-domain pipeline
 
 - [ ] Define normalized observations, exact price representation, source status, freshness, stream revision and change calculation; write tests first.
 - [ ] Implement provider interface and deterministic synthetic provider; include quiet sessions, duplicates, out-of-order updates and failures.
 - [ ] Implement in-memory latest state, bounded fan-out, REST snapshot and versioned WebSocket gateway; publish schemas and example messages.
-- [ ] Write minimal CLI test client or integration harness; exercise two clients, reconnect, cancellation and a slow consumer.
+- [ ] Build a reusable Go integration harness with deterministic input. Exercise two clients, reconnect, cancellation and a slow consumer. Record baseline throughput and delivery latency for M7.
 
 **Gate:** same seed yields repeatable data; snapshot/update ordering works; two clients receive updates; old messages do not replace newer observations; cancellation and race tests pass. Owner personally implements core ordering/change logic and one concurrency path, then explains synchronization and backpressure.
 
 ### M3 — Add durable state
 
-- [ ] Write PostgreSQL migrations for watchlist, settings, daily references, and sampled observations; add constraints, unique keys and relevant time-range indexes.
+- [ ] Write migrations and constraints for the watchlist and settings. Add bounded reference storage only if ADR-003 justifies it and provider terms permit it.
 - [ ] Implement repositories, validated configuration endpoints, transactional watchlist update and desired-state reconciliation boundary.
-- [ ] Implement bounded history writer, retention mechanism, bounded query endpoints, and database error handling.
-- [ ] Test migrations from empty database, restart persistence, invalid writes, idempotent sampling and database outage behavior.
+- [ ] Recover daily references at startup and session rollover. Discard obsolete references and isolate synthetic and live data.
+- [ ] Test migrations, restart, invalid writes, database failure, missing or incompatible closes and symbol removal.
 
-**Gate:** configuration survives restart; sampled data can be queried for bounded ranges; duplicate writes are handled correctly; live/synthetic state does not silently mix; database integration tests pass. Owner designs schema and one transaction, inspects query plan and explains index choices.
+**Gate:** configuration survives restart and restore. Duplicate writes are handled correctly and synthetic references never affect live prices. Reference recovery preserves the correct change or shows it as unavailable. No archive accumulates. Database integration tests pass. Owner designs the schema and a transaction, inspects a query plan and explains index choices.
 
 ### M4 — Integrate a real market feed
 
-- [ ] Confirm M0 rights/account gate; implement Alpaca adapter behind provider interface. Choose SDK or direct protocol via ADR after inspecting actual protocol.
+- [ ] Confirm M0 rights/account gate; implement Finnhub adapter behind provider interface. Choose SDK or direct protocol via ADR after inspecting actual protocol.
 - [ ] Authenticate, subscribe/unsubscribe, normalize eligible trades, retrieve compatible daily baselines, handle REST limits and WebSocket reconnects with capped exponential backoff and jitter.
 - [ ] Implement calendar/session handling, explicit feed/source labels, stale/offline states, and recovery resubscription. Validate a test market session with the private feed.
 - [ ] Use a local fake upstream server to test disconnect, rate limiting, invalid messages, rejected symbols and retries. Keep real integration test opt-in.
@@ -244,9 +224,9 @@ Every milestone is an ordered set of issue-sized tasks. Status: `NOT_STARTED`, `
 
 ### M5 — Implement web dashboard and simulator
 
-- [ ] Build watchlist editing, connection/session/source indicator, current prices and settings controls with loading/error states.
-- [ ] Connect browser to snapshot and WebSocket protocol; handle reconnect and settings updates.
-- [ ] Implement historical charts with the selected chart library and scalable scrolling ticker preview with explicit up/down signs, stale labels and source watermark in synthetic mode.
+- [ ] Build watchlist and settings controls, current prices and a compact health panel. Show source, session, connection, active subscriptions, last event time, reconnects, invalid updates, uptime and delivery lag. Handle loading and error states.
+- [ ] Use React state and `fetch` for configuration. Apply the stream snapshot and subsequent updates, including reconnect and settings changes, without duplicating market calculations.
+- [ ] Implement a scalable scrolling ticker preview with explicit up/down signs, stale labels and source watermark in synthetic mode.
 - [ ] Add accessibility basics, frontend unit tests and Playwright flow covering watchlist change and preview.
 
 **Gate:** owner changes watchlist/speed/brightness via UI; validated settings persist and propagate; preview recovers on restart; no provider keys in browser bundle; end-to-end synthetic flow passes.
@@ -263,9 +243,9 @@ Every milestone is an ordered set of issue-sized tasks. Status: `NOT_STARTED`, `
 
 ### M7 — Harden, measure and deploy
 
-- [ ] Add Prometheus metrics and a reproducible Grafana dashboard for ingest counts, invalid/older observations, reconnects, queue drops, delivery lag, subscribers and database writes; verify logs redact credentials.
+- [ ] Check the dashboard, internal metrics and structured logs against injected failures. Verify ingest counts, rejected or older observations, reconnects, coalescing, delivery lag and storage failures. Check credential redaction.
 - [ ] Conduct fault injection: upstream loss, slow client, malformed message, database unavailable, restart, stale feed, session transition and invalid auth.
-- [ ] Run reproducible load and soak tests, record environment and results, fix measured bottlenecks. Execute backup/restore and deployment rollback.
+- [ ] Reuse the M2 Go harness for the load and soak tests in section 6. Record the environment and results, address measured bottlenecks and exercise backup/restore and deployment rollback.
 - [ ] Review threat model, dependency and secret scan findings, LAN access, device permissions and public synthetic isolation; document remaining limitations.
 - [ ] Build versioned release artifacts and deploy to selected private host.
 
@@ -293,10 +273,10 @@ These are proposed engineering targets, not claims of achieved performance. Use 
 | Recovery | Within 30 seconds of a healthy upstream becoming available in controlled fault test, assuming provider accepts connection; document backoff configuration |
 | Data integrity | Duplicate/out-of-order, missing baseline, invalid prices, day change, split and session cases covered by deterministic tests |
 | Stale status | Disconnected status within configured heartbeat deadline; closed-market data clearly identified; age visible for old observations |
-| Persistence | Settings and watchlist survive restart; restore test recovers configuration and stored history within defined retention |
+| Persistence | Restore watchlist and settings, then verify daily change recovery with and without a valid reference |
 | Code quality | Formatting, static checks, all tests, race detector, frontend build and dependency/secret scans pass; aim for at least 80% line coverage in core Go domain packages, without treating coverage as proof of correctness |
 | Hardware reliability | Two-hour supervised full-device soak; measured frame rate and documented power/temperature behavior; target at least 30 fps if the selected hardware supports it |
-| Developer experience | Clean-clone synthetic demo starts with one documented task/Compose command after prerequisites are installed |
+| Developer experience | Clean-clone synthetic demo starts with one documented command after prerequisites are installed |
 
 For each metric record the procedure, result, environmental limits and pass/fail. Use synthetic data and test clocks for deterministic CI. Hardware validation is a separate explicitly recorded manual gate; ordinary CI must never require a Pi or private market-data account.
 
@@ -396,7 +376,7 @@ market-ticker/
   AGENTS.md
   README.md
   Makefile
-  compose.yaml
+  compose.yaml          # placeholder, use only if justified in ADR-003
   .env.example
   .github/
     workflows/ci.yml
@@ -414,9 +394,9 @@ market-ticker/
     cmd/server/
     internal/
       domain/
-      market/          # provider interface + synthetic + Alpaca adapters
+      market/          # provider interface + synthetic + Finnhub adapters
       state/           # latest observations + fan-out
-      storage/         # PostgreSQL repositories
+      storage/         # configuration and permitted daily references
       transport/       # HTTP + WebSocket
       config/
     migrations/
@@ -448,32 +428,29 @@ Establish these task aliases in M1 rather than assuming they already exist: `mak
 
 ## 9. Confirmed direction and remaining validation
 
-The revised planning baseline carries forward the selections from our prior discussion: general backend/software engineering as the career objective, Go backend, stocks and ETFs with historical charts, free IEX data, local installation with public source and synthetic demo, and a 24–36 inch display with $150–$300 hardware budget. These are planning targets rather than purchase approval. Use milestones instead of fixed deadlines.
+The planning baseline targets backend engineering experience, a Go backend, US stock and ETF prices and percentage changes, a free feed, local installation with public source and synthetic demo, and a 24–36 inch display with a $150–$300 hardware budget. Historical charts are out of scope. Retain only the reference prices needed for daily changes. Hardware purchases require approval. Use milestones instead of fixed deadlines.
 
 | Decision still to validate | Default / resolution condition | Affects |
 |---|---|---|
 | Exact display BOM, viewing distance, existing parts, power and enclosure | Pi 4 candidate, one-panel spike and priced BOM within budget before full purchase | M0, M6 |
-| Data rights and account entitlements | Verify private display and retention permission, then enable IEX; synthetic mode otherwise | M0, M4 |
+| Data rights and account entitlements | Verify Finnhub coverage, private display and necessary reference use. Continue synthetic development if unresolved. | M0, M4 |
+| SQL and development setup | Evaluate SQLite first against PostgreSQL in M0-T03. Decide how to recover closes and whether Compose improves setup. | M0, M1, M3 |
 | Dependency versions and driver compatibility | Pin after smoke tests; do not guess versions | M0, M1, M6 |
-| Chart library | Compare actual sampled-history rendering and license obligations; choose one | M5 |
-| Local host and deployment details | WSL2 + Compose for development; private host and systemd device setup validated later | M1, M7 |
+| Host and device access | Review loopback trust in M0-T05. Choose the Pi or spare host after the M6 panel test and verify the deployed access controls in M7. | M0, M6, M7 |
 | Exact agent workflow and skill triggers | Skills-first baseline; trial a real issue and test discovery, activation and handoff before expanding | M1 |
 
-**Next action:** begin M0 with the decision records and technical spikes; design the minimal root/component instructions and skills as the next workflow deliverable, then implement the verified foundation in M1. Do not start a broad implementation prompt before scope and acceptance criteria are established. No milestone is marked complete by this document revision.
+**Next action:** follow the [roadmap](ROADMAP.md) for the Finnhub test and outstanding M0 decisions. Begin M1 after the M0 gate is met.
 
 ## 10. Reference material
 
 Checked 2026-12-16; prices, limits, supported versions, and usage terms can change. Verify again before committing to paid services or hardware. The references below support the technology choices; benchmark targets and architectural decisions are project proposals.
 
-- Alpaca Market Data API overview, subscription limits and coverage: https://docs.alpaca.markets/us/docs/about-market-data-api
-- Alpaca stock stream protocol: https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data
-- Alpaca terms and agreements (verify current applicable terms at signup): https://files.alpaca.markets/disclosures/library/TermsAndConditions.pdf
+- Finnhub [pricing](https://finnhub.io/pricing) and [API reference](https://finnhub.io/docs/api). See the dated [provider comparison](research/market-data-providers.md).
 - RGB matrix driver, panel compatibility and Python bindings: https://github.com/hzeller/rpi-rgb-led-matrix
 - Alternate Raspberry Pi 5 matrix approach and hardware compatibility guidance: https://learn.adafruit.com/rgb-matrix-panels-with-raspberry-pi-5/overview
 - Go race detector: https://go.dev/doc/articles/race_detector
 - GitHub Actions Go setup: https://github.com/actions/setup-go
 - GitHub repository and agent custom instructions: https://docs.github.com/en/copilot/concepts/prompting-and-context/custom-instructions
-- Alternative provider evaluation: https://twelvedata.com/pricing and https://finnhub.io/docs/api
 
 AI workflow references (checked 2026-12-17):
 
