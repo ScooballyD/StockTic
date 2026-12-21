@@ -13,6 +13,8 @@ import (
 type Quote struct {
 	Current       json.Number `json:"c"`
 	PreviousClose json.Number `json:"pc"`
+	Change        json.Number `json:"d"`
+	Percent       json.Number `json:"dp"`
 	Timestamp     int64       `json:"t"`
 }
 
@@ -63,7 +65,7 @@ func fetchQuoteAt(endpoint, key, symbol string) (Quote, error) {
 
 	// A completed request can still return an HTTP error
 	if resp.StatusCode != http.StatusOK {
-		return q, fmt.Errorf("Finnhub returned HTTP %d", resp.StatusCode)
+		return q, quoteStatus(resp.StatusCode)
 	}
 
 	// Require exactly one JSON value in the response.
@@ -79,6 +81,12 @@ func fetchQuoteAt(endpoint, key, symbol string) (Quote, error) {
 	}
 
 	return q, nil
+}
+
+type quoteStatus int
+
+func (s quoteStatus) Error() string {
+	return fmt.Sprintf("Finnhub returned HTTP %d", s)
 }
 
 // positive checks whether a JSON number represents a positive value
