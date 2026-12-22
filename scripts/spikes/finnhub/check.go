@@ -40,21 +40,29 @@ func inspect(q Quote, received time.Time) (string, bool) {
 	}
 	// Age includes quiet periods and market closures, not just delivery lag.
 	age := received.Sub(observed).Truncate(time.Second)
-	if !positive(q.Current) || !positive(q.PreviousClose) {
+	delta, pct, ok := changes(q.Current, q.PreviousClose)
+	if !ok {
 		return fmt.Sprintf("age=%s change=unavailable", age), false
 	}
-	price, okPrice := new(big.Rat).SetString(q.Current.String())
-	closePrice, okClose := new(big.Rat).SetString(q.PreviousClose.String())
-	if !okPrice || !okClose {
-		return fmt.Sprintf("age=%s change=unavailable", age), false
-	}
-	delta := new(big.Rat).Sub(price, closePrice)
-	pct := new(big.Rat).Quo(delta, closePrice)
-	pct.Mul(pct, big.NewRat(100, 1))
 	d, dp := compare(q.Change, delta), compare(q.Percent, pct)
 	return fmt.Sprintf("age=%s change=%s (%s%%) d=%s dp=%s",
 		age, delta.FloatString(2), pct.FloatString(2),
 		d, dp), d == "match" && dp == "match"
+}
+
+// The caller must first establish that the two prices are comparable.
+func changes(current, baseline json.Number) (*big.Rat, *big.Rat, bool) {
+	if !positive(current) || !positive(baseline) {
+		return nil, nil, false
+	}
+	price, okPrice := new(big.Rat).SetString(current.String())
+	closePrice, okClose := new(big.Rat).SetString(baseline.String())
+	if !okPrice || !okClose {
+		return nil, nil, false
+	}
+	delta := new(big.Rat).Sub(price, closePrice)
+	pct := new(big.Rat).Quo(delta, closePrice)
+	return delta, pct.Mul(pct, big.NewRat(100, 1)), true
 }
 
 func checkWatchlist(out io.Writer, fetch func(string) (Quote, error), pause func(time.Duration)) bool {
