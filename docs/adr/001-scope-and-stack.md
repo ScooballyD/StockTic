@@ -1,8 +1,8 @@
 # ADR-001 · Scope and stack for v1
 
-**Scope and stack approved** · Hosting pending validation · SQL engine reopened for M0-T03 · [M0-T01](../ROADMAP.md)
+**Scope and stack approved** · Hosting pending validation · [M0-T01](../ROADMAP.md)
 
-Removing the price archive reopened the original PostgreSQL decision. SQLite is the first candidate for ADR-003. The backend retains sole ownership of storage in either case.
+After removing the price archive, the owner selected SQLite with `modernc.org/sqlite` in [ADR-003](003-storage.md). The backend retains sole ownership of storage.
 
 ## Context
 

@@ -45,11 +45,11 @@ The project serves two purposes: a useful personal market display and demonstrab
 | HTTP API | Go `net/http`, middleware; add a small router only if justified | Minimal dependencies, standard-library fundamentals |
 | Streaming | `github.com/coder/websocket` (validate and pin at setup) | WebSocket client/server; explicit reconnection and bounded buffering |
 | Market adapter | Finnhub REST and WebSocket behind the provider interface | Daily reference prices and trade subscriptions |
-| Storage | SQL engine and migration tooling under review in M0-T03 | Watchlist, settings and only necessary permitted daily references |
+| Storage | SQLite with `modernc.org/sqlite` ([ADR-003](adr/003-storage.md)) | Local watchlist and settings. Reference persistence remains conditional. |
 | Web dashboard | React + TypeScript + Vite, built-in state, browser `fetch` and WebSocket | Watchlist, settings, diagnostics and ticker preview |
 | Display application | Python 3, Pillow, compatible HUB75 library (prefer `rpi-rgb-led-matrix` Python bindings after hardware spike) | Native matrix rendering separated from business logic; reusable rendering interface |
 | Hardware | Raspberry Pi 4 preferred, Pi 5 only if justified by compatibility spike; compatible level-shifting matrix adapter, HUB75 panels | Pi model selected only after compatibility and cost checks |
-| Development environment | Windows + WSL2 (Linux), Git, editor/Codex | Native development by default. Evaluate Docker Compose alongside the database choice. |
+| Development environment | Windows + WSL2 (Linux), Git, editor/Codex | Native development by default. Docker is optional only for an actual project need. |
 | API contracts | OpenAPI 3.x for REST; JSON Schema plus examples for WebSocket protocol | Clear integration boundaries and agent-readable contracts |
 | Backend testing | Go `testing`, `httptest`, race detector, integration tests with the selected SQL engine | Unit, protocol, database and concurrency validation |
 | Frontend testing | Vitest, React Testing Library; Playwright smoke test | User behavior and end-to-end checks |
@@ -147,7 +147,7 @@ Use a message envelope with `type`, `schema_version`, `stream_epoch`, `revision`
 - Bind development services to loopback by default. Private LAN access requires explicit configuration, authenticated owner mutation routes and authenticated device access. Use TLS on untrusted networks; do not expose the database, metrics, or administrative APIs publicly.
 - Keep renderer access read-only. For a single Pi, evaluate a loopback-only renderer connection in the M0-T05 threat model. Check local processes, browser origins and LAN isolation before simplifying credentials. Until approved, use separate scoped device credentials. Always authenticate networked devices and owner changes. Protect cookie-based mutations against CSRF, keep tokens out of URLs, redact sensitive headers and document credential rotation.
 - Validate all user input, limit request sizes, enforce WebSocket origin and connection limits, and keep provider secrets in environment or protected runtime secret storage. `.env.example` contains placeholders only; `.gitignore` excludes local secrets. Do not send keys or private payloads to coding agents.
-- Document one supported development path based on ADR-003. Keep a small optional Docker exercise for reproducibility, such as running the synthetic backend in isolation. Use `systemd` for Pi autostart and recovery, isolate GPIO permissions and keep the backend unprivileged. Document log inspection and database backup/restore. Any public demo uses synthetic data only.
+- Document one native development path based on ADR-003. Use `systemd` for Pi autostart and recovery, isolate GPIO permissions and keep the backend unprivileged. Document log inspection and database backup/restore. Any public demo uses synthetic data only.
 
 ## 4. Hardware and visual behavior
 
@@ -155,7 +155,7 @@ Prototype a single indoor 64x32 RGB HUB75 panel (P3 or P4 candidate) before purc
 
 Use a correctly rated, certified enclosed low-voltage supply or external adapter, suitable wiring/connectors, strain relief, ventilation and an enclosure. Calculate worst-case current from the exact panel datasheet, leave appropriate headroom, and follow manufacturer power-distribution guidance. Avoid mains wiring unless qualified. Do not feed the LED chain through Pi GPIO or assume one panel's power connection can safely carry the whole chain.
 
-Display v1: scrolling symbol, price and percentage change; green/red and explicit +/− signs; neutral when unchanged; brightness and speed control; source and market/connection status periodically visible; last known values marked stale. Support headless simulated frames and screenshot output for tests. Price refresh and frame rendering have independent cadences. A browser preview demonstrates appearance but does not replace testing the actual matrix driver.
+While enabled, scroll the symbol, price and percentage change continuously at a positive speed, independent of market updates. Use green/red and explicit +/− signs, with neutral styling when unchanged. Periodically show source and market/connection status and mark stale values. A separate on/off control blanks the ticker while preserving brightness and speed. Support headless simulated frames and screenshot output for tests. Verify the actual matrix driver separately.
 
 **Purchasing gate:** settle display length, mounting location, power/noise constraints, and hardware budget; confirm availability and compatibility. Buy one panel and adapter first; approve remaining purchases after spike passes.
 
@@ -188,7 +188,7 @@ Every milestone is an ordered set of issue-sized tasks. Status: `NOT_STARTED`, `
 ### M1 — Build the foundation
 
 - [ ] Create monorepo, concise root and necessary component AGENTS.md files, initial skills, contribution rules, PR/issue templates and ADR directory; establish branch protection where available.
-- [ ] Pin Go, Node, Python and selected database tooling. Define one set of task commands. Include Compose only if ADR-003 identifies a setup benefit.
+- [ ] Pin Go, Node, Python and SQLite tooling. Define one set of native task commands.
 - [ ] Implement Go service bootstrap, config parsing, structured logging, health/readiness endpoints; React and Python skeletons.
 - [ ] Create CI running formatting, linting, unit tests, builds, and secret scanning; no live API credentials.
 - [ ] Document local setup and execute it from a clean clone.
@@ -229,13 +229,13 @@ Every milestone is an ordered set of issue-sized tasks. Status: `NOT_STARTED`, `
 - [ ] Implement a scalable scrolling ticker preview with explicit up/down signs, stale labels and source watermark in synthetic mode.
 - [ ] Add accessibility basics, frontend unit tests and Playwright flow covering watchlist change and preview.
 
-**Gate:** owner changes watchlist/speed/brightness via UI; validated settings persist and propagate; preview recovers on restart; no provider keys in browser bundle; end-to-end synthetic flow passes.
+**Gate:** The owner can change the watchlist, brightness, speed and display state through the UI. Verify that an off preview stays blank across restart and resumes continuous scrolling at the saved brightness and speed when enabled. Settings persist and propagate, the browser bundle contains no provider keys and the synthetic end-to-end flow passes.
 
 ### M6 — Implement device client and hardware
 
 - [ ] Implement Python network client and renderer interface; fake framebuffer produces deterministic test output.
 - [ ] Run one-panel hardware spike; verify driver, panel scan, power and rendering. Approve final chain configuration and enclosure before scaling.
-- [ ] Implement text layout, smooth scroll, independent refresh cadence, brightness and state indicators; use versioned server protocol rather than direct provider API.
+- [ ] Implement text layout, continuous scrolling, independent refresh cadence, brightness and state indicators through the versioned server protocol. Test blanking and restoring the panel without losing settings.
 - [ ] Configure systemd, credential loading, reconnect/backoff and graceful stop; test missing backend, power cycle and network interruption.
 - [ ] Assemble full display if approved; record actual dimensions, power specification and demo video.
 
@@ -290,7 +290,7 @@ Use **human-governed agentic development**. The owner remains accountable for re
 |---|---|---|
 | Requirements, architecture, contracts, threat model | Lead and approve | Propose, research, challenge |
 | Planning and task decomposition | Approve scope and criteria | Draft plans and issues |
-| Core algorithms, market semantics, concurrency | Design, understand, implement selected learning slices | Tutor, co-implement, review |
+| Core algorithms, market semantics, concurrency | Design, review and work on selected core paths | Implement approved changes, review and connect new functions to the topic |
 | Routine features and boilerplate | Review and approve | Implement bounded issues |
 | Schema, migrations and transactions | Design and approve invariants | Draft and implement approved changes |
 | Testing strategy and benchmarks | Set expectations, interpret results | Expand cases, implement tests and harnesses |
@@ -298,7 +298,12 @@ Use **human-governed agentic development**. The owner remains accountable for re
 | Security, deployment and release | Final approval and accountability | Scan, automate and document |
 | Documentation | Validate | Draft and maintain |
 
-As a flexible educational starting point, aim for roughly 25% personally implemented work, 35% collaborative work and 40% bounded agent-delegated work (not line counts or quotas). Increase delegation as understanding grows. For unfamiliar fundamentals, design a small slice and write expected behavior first; personally implement or pair on the first meaningful example. Routine tasks may be fully agent-implemented subject to tests and review. At every milestone record a concise owner explanation, a tradeoff, and an independently reproduced test or debugging exercise.
+#### Learning workflow
+
+1. **Start each new topic with one video.** Prefer a clear, credible YouTube tutorial matched to the owner's experience and the task. Verify the link and coverage. Point to the relevant chapter when possible and say which StockTic task it supports. Reuse the link for related work. Continue approved work without requiring confirmation that the owner watched it.
+2. **Connect each new function to the code.** Give its name and a clickable file path with the current line number. In one or two sentences, explain what the function does in general and why StockTic uses it here. For unfamiliar library calls, link to the call site. Keep routine updates concise and expand only on request.
+
+Implement approved changes directly in the intended files. Skip standalone lessons, copy-along code, quizzes and comprehension checkpoints unless requested. Reserve hands-on work for meaningful project decisions, implementation, debugging and verification. Use these activities as evidence for the existing milestone gates. A video recommendation alone establishes no evidence of understanding.
 
 ### 7.2 Skills-first development environment
 
@@ -334,10 +339,10 @@ Maintain one source of truth per fact. `README.md` provides setup; `docs/PROJECT
 
 1. **Select:** take the next unblocked task from the active milestone. Identify the user-visible or engineering outcome and its dependencies.
 2. **Specify:** create a GitHub issue or local task entry with scope, files, inputs/outputs, acceptance criteria, test commands, and out-of-scope changes. For architectural changes, owner writes or approves a proposed ADR before implementation.
-3. **Reason:** owner states the intended approach, failure cases and invariants. Ask AI to challenge it or explain alternatives, not simply produce an entire subsystem. When an external library is involved, check official current docs and the pinned version.
+3. **Reason:** follow the learning workflow in section 7.1 for new topics. Identify the key decision, failure cases and invariants with the owner. Check current official documentation and the pinned version for external libraries.
 4. **Implement:** create a small branch/worktree; use the primary agent and relevant skills for bounded changes. Prefer a vertical slice and small reviewable commits. Agents must not silently add dependencies, rewrite unrelated files, alter contracts or weaken tests.
 5. **Verify:** execute unit/integration/contract tests, static checks, and relevant failure cases; inspect actual command outputs. Tests must check requirements, not merely mirror implementation. Use a fresh review context or read-only subagent for consequential changes where useful; no agent has authority to approve or merge.
-6. **Review:** owner reads the diff, traces key paths, checks security and failure handling, and explains why the change is correct. Rework any code the owner cannot explain. No automatic merge on agent recommendation.
+6. **Review:** provide the brief function notes from section 7.1 alongside the change. The owner reviews the diff, key paths, security and failure handling, and requests more detail as needed. The owner controls commits, pushes and merges.
 7. **Record:** merge approved changes; link PR, commit, tests, benchmark or hardware evidence; update docs and task status. When every gate passes, the final task is to mark the milestone DONE in `docs/ROADMAP.md` and select the next unblocked milestone.
 
 ### 7.4 Task template
@@ -352,7 +357,8 @@ Acceptance criteria:
 - [ ] Negative or failure-path test
 Verification commands:
 Out of scope:
-Owner learning objective:
+New topic and video or chapter, if applicable:
+Owner learning objective tied to the actual change:
 AI delegation allowed / applicable skills:
 Independent review required (reason):
 Evidence (PR, commit, test output, measurement):
@@ -366,7 +372,7 @@ Status: NOT_STARTED
 - Do not change public contracts, add dependencies, alter schema destructively, delete data, purchase hardware, deploy publicly or merge PRs without explicit owner approval.
 - Do not remove or weaken failing tests to obtain a green build. Record commands that actually ran and any skipped tests, with reasons.
 - Completion requires acceptance criteria, passing relevant automated checks, owner review, documentation updates when behavior changes, and linked evidence. An agent's statement of completion is not evidence by itself.
-- Keep a short learning log per milestone: what was learned, one difficult bug and resolution, one tradeoff, and how to reproduce validation. Do not preserve lengthy prompt transcripts or fabricate a history of manual implementation.
+- Keep personal learning notes in the private, ignored learning log. Cite actual decisions, tradeoffs and reproducible verification in milestone evidence. Use the owner's own observations and never invent work or understanding.
 - Before M8, perform an unassisted exercise: explain the architecture, trace a quote from provider to panel, change a small domain rule and test it, and diagnose a deliberately injected disconnect. This demonstrates maintainability independent of agent availability.
 
 ## 8. Proposed repository layout and development commands
@@ -434,7 +440,7 @@ The planning baseline targets backend engineering experience, a Go backend, US s
 |---|---|---|
 | Exact display BOM, viewing distance, existing parts, power and enclosure | Pi 4 candidate, one-panel spike and priced BOM within budget before full purchase | M0, M6 |
 | Data rights and account entitlements | Verify Finnhub coverage, private display and necessary reference use. Continue synthetic development if unresolved. | M0, M4 |
-| SQL and development setup | Evaluate SQLite first against PostgreSQL in M0-T03. Decide how to recover closes and whether Compose improves setup. | M0, M1, M3 |
+| SQLite validation and reference recovery | Test the selected driver and decide whether compatible closes can be refetched on restart. | M0, M1, M3 |
 | Dependency versions and driver compatibility | Pin after smoke tests; do not guess versions | M0, M1, M6 |
 | Host and device access | Review loopback trust in M0-T05. Choose the Pi or spare host after the M6 panel test and verify the deployed access controls in M7. | M0, M6, M7 |
 | Exact agent workflow and skill triggers | Skills-first baseline; trial a real issue and test discovery, activation and handoff before expanding | M1 |

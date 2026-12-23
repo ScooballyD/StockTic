@@ -20,7 +20,7 @@ The [engineering plan](PROJECT_PLAN.md) defines the gates in section 5. This tra
 | --- | --- | --- |
 | M0-T01 · Scope and stack | DONE | Owner confirmed scope and stack in [ADR-001](adr/001-scope-and-stack.md). Continuous operation preferred. Host selection deferred to the M6 test. |
 | M0-T02 · Feed and rights | IN_PROGRESS | [Finnhub Free selected](adr/002-market-data.md) for the [M0-T02.4 technical test](research/market-data-providers.md#finnhub-validation). Account checks, private display and reference rights remain open. |
-| M0-T03 · Storage and SQL review | NOT_STARTED | Evaluate SQLite first against PostgreSQL in ADR-003. Review keys, constraints and transactions using a watchlist edit. Decide reference recovery and the role of Docker Compose. |
+| M0-T03 · Storage and SQL review | IN_PROGRESS | [ADR-003](adr/003-storage.md) records the approved SQLite and Go driver choice. T03.3 schema proposed. File-backed tests and reference recovery remain open. |
 | M0-T04 · Hardware | NOT_STARTED | ADR-004, compatible priced parts, power calculations and one-panel test plan. Purchases require approval. |
 | M0-T05 · System outline | NOT_STARTED | Review use cases, data model, protocol and threat model. Compare a loopback-only Pi renderer with an authenticated LAN renderer. Document local access, browser origins and owner-only writes. |
 | M0-T06 · Gate review | NOT_STARTED | Owner approval of plan and tracker, evidence links and owner explanation of coverage and backend responsibilities |
@@ -29,9 +29,13 @@ Record each deferred decision with its owner, resolution condition and affected 
 
 ## M0-T03 decision criteria
 
-Compare setup on a single Pi, resource use, Go driver and build requirements, concurrent settings updates, migration, crash recovery and backup/restore. Use one watchlist and one settings record as the baseline. Check that a failed edit leaves the previous watchlist intact. Use M0-T02.4 restart evidence to decide whether to fetch closes on demand or persist a minimal permitted set. Record the owner's choice before adopting engine-specific dependencies.
+For SQL, start with Harvard's **CS50 SQL — Relating** on YouTube. The chapters on [keys](https://www.youtube.com/watch?v=_2t18Hy9Z0Y&t=815s) and [joins](https://www.youtube.com/watch?v=_2t18Hy9Z0Y&t=3347s) connect to the watchlist example, where a left join keeps symbols visible even when optional labels are missing. Follow the [learning workflow](PROJECT_PLAN.md#learning-workflow) for new topics.
 
-Prefer native development. Record whether Compose materially improves setup for the chosen engine. Keep a small Docker exercise in M1 without making container publishing a release gate.
+The [engine comparison](research/storage-comparison.md) informed the owner's selection of SQLite with `modernc.org/sqlite`. Use native development. Revisit Docker only if it serves a concrete project requirement.
+
+- **T03.3** · Review the [draft schema](../scripts/spikes/storage/schema.sql). [CS50 SQL — Designing](https://www.youtube.com/watch?v=QzRW6bfv3Fo&t=2727s) covers the constraints behind the watchlist limit and settings row.
+- **T03.4** · Test the driver, concurrent edits, migration, restart and backup/restore on a disposable file. Verify that failed edits preserve watchlist order, zero speed is rejected, and an off/on cycle across restart preserves brightness and speed.
+- **T03.5** · Record results and schema approval. Resolve daily reference recovery from M0-T02.4 evidence or document the remaining dependency.
 
 ## Verification across milestones
 
