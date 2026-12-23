@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  spikes:
+    name: Finnhub and SQLite checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@4b73464bb391d4059bd26b0524d20df3927bd417 # v6.3.0
+        with:
+          go-version-file: scripts/spikes/finnhub/go.mod
+          cache-dependency-path: scripts/spikes/finnhub/go.sum
+
+      - name: Check Go formatting
+        working-directory: scripts/spikes/finnhub
+        run: |
+          files=$(gofmt -l .)
+          if [ -n "$files" ]; then
+            echo "Run gofmt on these files:"
+            echo "$files"
+            exit 1
+          fi
+
+      - name: Check Go code for common errors
+        working-directory: scripts/spikes/finnhub
+        run: go vet ./...
+
+      - name: Run offline Finnhub tests
+        working-directory: scripts/spikes/finnhub
+        run: go test -count=1 ./...
+
+      - name: Check watchlist rollback and migration
+        run: python3 scripts/spikes/storage/watchlist_lesson.py
+
+      - name: Test the draft SQLite schema
+        run: python3 scripts/spikes/storage/test_schema.py
