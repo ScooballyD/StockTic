@@ -22,10 +22,10 @@ jobs:
         uses: actions/setup-go@4b73464bb391d4059bd26b0524d20df3927bd417 # v6.3.0
         with:
           go-version-file: scripts/spikes/finnhub/go.mod
-          cache-dependency-path: scripts/spikes/finnhub/go.sum
+          cache-dependency-path: scripts/spikes/*/go.sum
 
       - name: Check Go formatting
-        working-directory: scripts/spikes/finnhub
+        working-directory: scripts/spikes
         run: |
           files=$(gofmt -l .)
           if [ -n "$files" ]; then
@@ -47,3 +47,9 @@ jobs:
 
       - name: Test the draft SQLite schema
         run: python3 scripts/spikes/storage/test_schema.py
+
+      - name: Check file-backed SQLite recovery and concurrent edits
+        working-directory: scripts/spikes/storage
+        run: |
+          go vet ./...
+          go test -count=1 -timeout=60s ./...

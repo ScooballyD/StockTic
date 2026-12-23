@@ -31,4 +31,4 @@ Keep credentials, live prices and connection state out of these tables. Start wi
 
 ## Remaining checks
 
-T03.4 will test file-backed restart, rollback, competing edits, migration, backup and restore with synthetic inputs. Verify the Windows build and Linux ARM64 cross-build separately from physical Pi testing. T03.5 records the results and schema disposition. Reconsider PostgreSQL if multiple hosts need direct database access or measured write contention prevents reliable saves.
+[T03.4 results](../testing.md#file-backed-sqlite-spike) cover synthetic recovery and contention on Windows and a Linux ARM64 cross-build. Physical Pi performance and crash recovery remain untested. T03.5 records schema disposition and the daily reference decision. Reconsider PostgreSQL if multiple hosts need direct database access or measured write contention prevents reliable saves.

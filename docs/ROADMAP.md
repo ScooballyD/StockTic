@@ -20,7 +20,7 @@ The [engineering plan](PROJECT_PLAN.md) defines the gates in section 5. This tra
 | --- | --- | --- |
 | M0-T01 · Scope and stack | DONE | Owner confirmed scope and stack in [ADR-001](adr/001-scope-and-stack.md). Continuous operation preferred. Host selection deferred to the M6 test. |
 | M0-T02 · Feed and rights | IN_PROGRESS | [Finnhub Free selected](adr/002-market-data.md) for the [M0-T02.4 technical test](research/market-data-providers.md#finnhub-validation). Account checks, private display and reference rights remain open. |
-| M0-T03 · Storage and SQL review | IN_PROGRESS | [ADR-003](adr/003-storage.md) records the approved SQLite and Go driver choice. T03.3 schema proposed. File-backed tests and reference recovery remain open. |
+| M0-T03 · Storage and SQL review | IN_PROGRESS | [ADR-003](adr/003-storage.md) records the approved SQLite and Go driver choice. [T03.4 tests](testing.md#file-backed-sqlite-spike) passed locally. Schema sign-off and reference recovery remain open. |
 | M0-T04 · Hardware | NOT_STARTED | ADR-004, compatible priced parts, power calculations and one-panel test plan. Purchases require approval. |
 | M0-T05 · System outline | NOT_STARTED | Review use cases, data model, protocol and threat model. Compare a loopback-only Pi renderer with an authenticated LAN renderer. Document local access, browser origins and owner-only writes. |
 | M0-T06 · Gate review | NOT_STARTED | Owner approval of plan and tracker, evidence links and owner explanation of coverage and backend responsibilities |
@@ -34,7 +34,7 @@ For SQL, start with Harvard's **CS50 SQL — Relating** on YouTube. The chapters
 The [engine comparison](research/storage-comparison.md) informed the owner's selection of SQLite with `modernc.org/sqlite`. Use native development. Revisit Docker only if it serves a concrete project requirement.
 
 - **T03.3** · Review the [draft schema](../scripts/spikes/storage/schema.sql). [CS50 SQL — Designing](https://www.youtube.com/watch?v=QzRW6bfv3Fo&t=2727s) covers the constraints behind the watchlist limit and settings row.
-- **T03.4** · Test the driver, concurrent edits, migration, restart and backup/restore on a disposable file. Verify that failed edits preserve watchlist order, zero speed is rejected, and an off/on cycle across restart preserves brightness and speed.
+- **T03.4** · [File-backed tests](testing.md#file-backed-sqlite-spike) passed on Windows, including failed edits, concurrent reads and saves, migration, restart, zero-speed rejection, off/on settings and backup recovery. Linux ARM64 cross-compiled. Pi execution remains unverified.
 - **T03.5** · Record results and schema approval. Resolve daily reference recovery from M0-T02.4 evidence or document the remaining dependency.
 
 ## Verification across milestones
