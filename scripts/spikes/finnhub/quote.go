@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,16 +19,23 @@ type Quote struct {
 	Timestamp     int64       `json:"t"`
 }
 
+const quoteEndpoint = "https://finnhub.io/api/v1/quote"
+
 func fetchQuote(key, symbol string) (Quote, error) {
-	return fetchQuoteAt("https://finnhub.io/api/v1/quote", key, symbol)
+	return fetchQuoteAt(quoteEndpoint, key, symbol)
 }
 
 // Allow tests to supply a local HTTP endpoint
 func fetchQuoteAt(endpoint, key, symbol string) (Quote, error) {
+	return fetchQuoteContext(context.Background(), endpoint, key, symbol)
+}
+
+func fetchQuoteContext(ctx context.Context, endpoint, key, symbol string) (Quote, error) {
 	var q Quote
 
 	// Create a GET request with no request body.
-	req, err := http.NewRequest(
+	req, err := http.NewRequestWithContext(
+		ctx,
 		http.MethodGet,
 		endpoint,
 		nil,

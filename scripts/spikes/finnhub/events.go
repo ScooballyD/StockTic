@@ -17,16 +17,21 @@ type trade struct {
 	Millis int64       `json:"t"`
 }
 
+const sampleLimit = 10_000
+
 type streamStats struct {
-	latest map[string]trade
-	ages   []int64
+	latest        map[string]trade
+	ages          []int64
+	leads         []int64
+	futureSymbols map[string]bool
+	newerBySymbol map[string]int
 
 	messages, heartbeats                int
 	accepted, invalid, nonNewer, future int
 }
 
 func newStats(symbols []string) *streamStats {
-	s := &streamStats{latest: make(map[string]trade)}
+	s := &streamStats{latest: make(map[string]trade), futureSymbols: make(map[string]bool), newerBySymbol: make(map[string]int)}
 	for _, symbol := range symbols {
 		s.latest[symbol] = trade{}
 	}
@@ -76,6 +81,10 @@ func (s *streamStats) observe(data []byte, received time.Time) error {
 		}
 		if t.Millis > received.UnixMilli() {
 			s.future++
+			s.futureSymbols[t.Symbol] = true
+			if len(s.leads) < sampleLimit {
+				s.leads = append(s.leads, t.Millis-received.UnixMilli())
+			}
 			continue
 		}
 		// Multiple trades can share a millisecond. Don't call ties duplicates.
@@ -85,8 +94,9 @@ func (s *streamStats) observe(data []byte, received time.Time) error {
 		}
 		s.latest[t.Symbol] = t
 		s.accepted++
+		s.newerBySymbol[t.Symbol]++
 		// Bound memory even for a long or unusually busy experiment.
-		if len(s.ages) < 10000 {
+		if len(s.ages) < sampleLimit {
 			s.ages = append(s.ages, received.UnixMilli()-t.Millis)
 		}
 	}
@@ -104,6 +114,11 @@ func (s *streamStats) report(out io.Writer, symbols []string) {
 		len(symbols)-len(quiet), len(symbols), s.messages, s.heartbeats, s.accepted, s.nonNewer, s.invalid, s.future)
 	if len(quiet) > 0 {
 		fmt.Fprintln(out, "No usable event observed (subscription unconfirmed):", quiet)
+	}
+	if n := len(s.leads); n > 0 {
+		slices.Sort(s.leads)
+		fmt.Fprintf(out, "Future timestamps: %d symbols | ahead of local clock (first %d rejected events): min=%dms p50=%dms p95=%dms max=%dms\n",
+			len(s.futureSymbols), n, s.leads[0], s.leads[(n-1)/2], s.leads[(95*n-1)/100], s.leads[n-1])
 	}
 	if n := len(s.ages); n > 0 {
 		slices.Sort(s.ages)

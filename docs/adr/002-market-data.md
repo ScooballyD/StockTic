@@ -25,7 +25,7 @@ During provider evaluation, verify which sessions the free tier covers and wheth
 
 Keep the current price in memory. During regular trading, compare it with the preceding regular close. After the session, the ticker may need both the latest close and its predecessor to preserve that day's change. For extended trades the latest completed close becomes the baseline.
 
-Keep no more than those two closes per active symbol, with session date, source and adjustment basis. Discard superseded references and remove them when a symbol leaves the watchlist. Prefer fetching them on restart if reliable. M0-T03 will decide whether permitted local persistence is needed. Never accumulate price samples or retain provider payloads.
+Keep no more than those two closes per active symbol in memory, with session date, source and adjustment basis. Discard superseded references and remove them when a symbol leaves the watchlist. [ADR-003](003-storage.md#daily-references-after-restart) describes refetching on restart and the live evidence and permissions required before considering persistence. Never accumulate price samples or retain provider payloads.
 
 ## Finnhub validation
 

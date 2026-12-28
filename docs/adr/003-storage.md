@@ -1,10 +1,10 @@
 # ADR-003 · Local storage
 
-**Owner approved SQLite and modernc.org/sqlite. Schema proposed for M0-T03.3.** The [storage comparison](../research/storage-comparison.md) records the alternatives. The [roadmap](../ROADMAP.md) tracks remaining validation.
+**Owner approved SQLite and modernc.org/sqlite. Two-table schema awaiting T03.5 sign-off.** The [storage comparison](../research/storage-comparison.md) records the alternatives. The [roadmap](../ROADMAP.md) tracks remaining validation.
 
 ## Decision
 
-The Go backend owns a local SQLite file outside the web root. Use the [modernc.org/sqlite driver](https://pkg.go.dev/modernc.org/sqlite) and test its pinned version in the isolated T03.4 spike. Start with native development. Docker remains optional for a demonstrated project need. Skip the standalone Docker exercise.
+The Go backend owns a local SQLite file outside the web root. The isolated T03.4 spike tested [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite) v1.64.0. Start with native development. Docker remains optional for a demonstrated project need. Skip the standalone Docker exercise.
 
 ## Proposed schema
 
@@ -27,8 +27,14 @@ The owner chose a separate on/off setting and continuous scrolling. The backend 
 
 Validate the full replacement before writing. In one short transaction, delete the previous positions and insert the new list. Roll back on failure. Only acknowledge a successful commit, then reconcile provider subscriptions outside the transaction. A rejected subscription must remain visible as a separate failure. Serialize competing writes and test that a failed edit leaves the previous order intact.
 
-Keep credentials, live prices and connection state out of these tables. Start without a price table. If the [Finnhub restart test](../research/finnhub-restart.md) proves that refetching is insufficient, confirm storage rights and review a bounded reference design under [ADR-002](002-market-data.md) before adding it. Missing or incompatible baselines yield an unavailable change.
+## Daily references after restart
+
+Keep credentials, live prices and connection state out of these tables. Start M3 with no price table. On restart, request fresh references and check session dates, source and adjustment basis before calculating a percentage.
+
+The [synthetic restart scenarios](../research/finnhub-restart.md) show why the baseline matters. With only Friday's verified close, a weekend display can show Friday's price but must mark its daily percentage unavailable without Thursday's close. An eligible Friday evening trade can still show an EXT change against Friday's close. Never substitute the same close for both dates.
+
+The owner will verify live recovery under M0-T02.4 around regular close, after restart and before the next open. Record only timing, availability and agreement. If both compatible closes can be refetched reliably, keep the two tables. If recovery fails, show an unavailable change where needed. Before adding persistence, confirm provider rights and obtain owner approval under [ADR-002](002-market-data.md) for at most two dated closes per active symbol. This dependency affects live recovery in M4. Synthetic work and configuration storage can proceed.
 
 ## Remaining checks
 
-[T03.4 results](../testing.md#file-backed-sqlite-spike) cover synthetic recovery and contention on Windows and a Linux ARM64 cross-build. Physical Pi performance and crash recovery remain untested. T03.5 records schema disposition and the daily reference decision. Reconsider PostgreSQL if multiple hosts need direct database access or measured write contention prevents reliable saves.
+[T03.4 results](../testing.md#file-backed-sqlite-spike) cover synthetic recovery and contention on Windows and a Linux ARM64 cross-build. [CI run #10](https://github.com/ScooballyD/StockTic/actions/runs/51421939048) passed the file-backed tests on Ubuntu for commit `a8ba497`. Physical Pi performance and crash recovery remain untested. Reconsider PostgreSQL if multiple hosts need direct database access or measured write contention prevents reliable saves.

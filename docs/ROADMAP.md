@@ -1,6 +1,6 @@
 # StockTic roadmap
 
-The [engineering plan](PROJECT_PLAN.md) defines the gates in section 5. This tracker records progress and evidence.
+The [engineering plan](PROJECT_PLAN.md) defines the gates in section 5. This roadmap is the single source of truth for milestone and task status, blockers and evidence links. Use `NOT_STARTED`, `IN_PROGRESS`, `BLOCKED` or `DONE`.
 
 | Milestone | Status |
 | --- | --- |
@@ -19,7 +19,7 @@ The [engineering plan](PROJECT_PLAN.md) defines the gates in section 5. This tra
 | Task | Status | Evidence needed |
 | --- | --- | --- |
 | M0-T01 · Scope and stack | DONE | Owner confirmed scope and stack in [ADR-001](adr/001-scope-and-stack.md). Continuous operation preferred. Host selection deferred to the M6 test. |
-| M0-T02 · Feed and rights | IN_PROGRESS | [Finnhub Free selected](adr/002-market-data.md) for the [M0-T02.4 technical test](research/market-data-providers.md#finnhub-validation). Account checks, private display and reference rights remain open. |
+| M0-T02 · Feed and rights | IN_PROGRESS | [Finnhub Free](adr/002-market-data.md) returned [300/300 usable quotes](research/finnhub-spike.md#regular-session-polling-results) across 20 symbols despite earlier [streaming gaps](research/finnhub-spike.md#etf-delivery-results). Review one-minute REST polling with the owner. Extended hours, close recovery, account coverage and usage rights remain open. |
 | M0-T03 · Storage and SQL review | IN_PROGRESS | [ADR-003](adr/003-storage.md) records the approved SQLite and Go driver choice. [T03.4 tests](testing.md#file-backed-sqlite-spike) passed locally. Schema sign-off and reference recovery remain open. |
 | M0-T04 · Hardware | NOT_STARTED | ADR-004, compatible priced parts, power calculations and one-panel test plan. Purchases require approval. |
 | M0-T05 · System outline | NOT_STARTED | Review use cases, data model, protocol and threat model. Compare a loopback-only Pi renderer with an authenticated LAN renderer. Document local access, browser origins and owner-only writes. |
@@ -29,18 +29,41 @@ Record each deferred decision with its owner, resolution condition and affected 
 
 ## M0-T03 decision criteria
 
-For SQL, start with Harvard's **CS50 SQL — Relating** on YouTube. The chapters on [keys](https://www.youtube.com/watch?v=_2t18Hy9Z0Y&t=815s) and [joins](https://www.youtube.com/watch?v=_2t18Hy9Z0Y&t=3347s) connect to the watchlist example, where a left join keeps symbols visible even when optional labels are missing. Follow the [learning workflow](PROJECT_PLAN.md#learning-workflow) for new topics.
+For SQL, start with Harvard's **CS50 SQL — Relating** on YouTube. The chapters on [keys](https://www.youtube.com/watch?v=_2t18Hy9Z0Y&t=815s) and [joins](https://www.youtube.com/watch?v=_2t18Hy9Z0Y&t=3347s) connect to the watchlist example, where a left join keeps symbols visible even when optional labels are missing. Follow the [learning workflow](learning.md) for new topics.
 
 The [engine comparison](research/storage-comparison.md) informed the owner's selection of SQLite with `modernc.org/sqlite`. Use native development. Revisit Docker only if it serves a concrete project requirement.
 
 - **T03.3** · Review the [draft schema](../scripts/spikes/storage/schema.sql). [CS50 SQL — Designing](https://www.youtube.com/watch?v=QzRW6bfv3Fo&t=2727s) covers the constraints behind the watchlist limit and settings row.
 - **T03.4** · [File-backed tests](testing.md#file-backed-sqlite-spike) passed on Windows, including failed edits, concurrent reads and saves, migration, restart, zero-speed rejection, off/on settings and backup recovery. Linux ARM64 cross-compiled. Pi execution remains unverified.
-- **T03.5** · Record results and schema approval. Resolve daily reference recovery from M0-T02.4 evidence or document the remaining dependency.
+- **T03.5** · [CI run #10](https://github.com/ScooballyD/StockTic/actions/runs/51421939048) passed all checks including file-backed recovery. [ADR-003](adr/003-storage.md#daily-references-after-restart) records the refetch plan and fallback. The owner will verify live reference availability under M0-T02.4 before relying on it in M4. Two-table schema awaiting owner sign-off.
 
 ## Verification across milestones
 
 Use the M2 Go harness to establish baseline measurements, the M5 health panel to expose operational state and the M7 fault tests to check both. Preserve the [plan's performance targets](PROJECT_PLAN.md) and separate physical soak test. Record evidence as each milestone is reached.
 
+### Clock synchronization
+
+The [Finnhub clock experiment](research/finnhub-spike.md#clock-offset-and-trade-timestamps) motivates these checks on whichever host runs the backend.
+
+| Milestone | Status | Evidence required |
+| --- | --- | --- |
+| M1 · Startup | NOT_STARTED | Demonstrate automatic NTP synchronization and measured clock accuracy at startup. Test an offline boot, continued synthetic operation and automatic live readiness once time is verified. |
+| M4 · Live timestamps | NOT_STARTED | Record clock offset during a live stream. Justify the future timestamp limit, including zero if appropriate, and test acceptance and rejection at the boundary. |
+| M7 · Drift and recovery | NOT_STARTED | Inject drift, clock jumps and loss of synchronization. Verify stale indicators, health reporting and automatic recovery with fresh data. Link measured recovery times and runbook steps. |
+
+## M1 repository structure
+
+**P2 · Architect agent only.** The architect agent will confirm the remaining scope with the owner at M1 kickoff, implement P2.1–P2.6 and record verification evidence. The builder agent must skip these tasks. If other M1 work depends on P2, flag the dependency for the architect agent and continue with independent work.
+
+| Task | Status | Evidence required |
+| --- | --- | --- |
+| P2.1 · Component instructions | NOT_STARTED | Add component-specific rules to backend, web and device `AGENTS.md` files as each component becomes active. Verify discovery from the repository root and component directories. |
+| P2.2 · Skill discovery | NOT_STARTED | Record the [fresh-session checks](#m1-workflow-verification) for all four skills and the general design question. |
+| P2.3 · Documentation validation | NOT_STARTED | Automate checks for broken links and stale references. Demonstrate detection of a missing file and a renamed heading, then verify the repository passes. |
+| P2.4 · Tool discovery | NOT_STARTED | Implement `make help` and verify that its descriptions match the available development commands. |
+| P2.5 · Command conventions | NOT_STARTED | Document consistent help, output and exit codes. Demonstrate a successful invocation and a clear failure for invalid input. |
+| P2.6 · Local and CI verification | NOT_STARTED | Share verification commands between local development and [CI](../.github/workflows/ci.yml) where practical. Compare results and document environment-specific differences. |
+
 ## M1 workflow verification
 
-The four [repository skills](../README.md#repository-skills) passed the skill-creator structural validator during M0. In a fresh session, verify discovery and test automatic selection for planning an issue, running checks, reviewing a diff and auditing milestone closure. Check that a general design question triggers none of these workflows. Record actual selections and handoff quality before closing this M1 task.
+**P2.2 · Architect agent only.** The four [repository skills](../README.md#repository-skills) passed the skill-creator structural validator during M0. In a fresh session, verify discovery and test automatic selection for planning an issue, running checks, reviewing a diff and auditing milestone closure. Check that a general design question triggers none of these workflows. Record actual selections and handoff quality before closing this M1 task.
