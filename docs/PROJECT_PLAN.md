@@ -8,7 +8,7 @@
 
 ## 1. Project charter
 
-Build a real-time financial market-data platform that collects and normalizes equity prices, distributes updates to web and embedded clients, and renders a scrolling ticker on a long RGB LED display. The system is read-only: it does not place trades, connect to brokerage balances, or give investment advice.
+Build a read-only financial market-data platform that polls for equity and ETF quotes, distributes updates to web and embedded clients, and renders a scrolling ticker on a long RGB LED display. It does not place trades, connect to brokerage balances or give investment advice.
 
 The project serves two purposes: a useful personal market display and demonstrable professional software-engineering experience. Prioritize engineering depth, reliability, traceability, and the ability to explain decisions over the number of frameworks used. AI is a development tool, not an application requirement or a substitute for the owner's technical judgment.
 
@@ -25,7 +25,7 @@ The project serves two purposes: a useful personal market display and demonstrab
 | Decision | Proposed baseline | Status |
 |---|---|---|
 | Asset coverage | US-listed equities and ETFs; up to 20 active symbols initially | Proposed |
-| Data source | Finnhub Free and deterministic synthetic mode | Owner selected, account validation pending |
+| Data source | Finnhub Free via REST-only polling and deterministic synthetic mode | Polling approved, live coverage and rights pending |
 | Display | Indoor, horizontal, full-color HUB75 LED matrix; 32 pixels high; scalable width | Target: 24–36 in, $150–$300 total hardware; verify BOM in M0 |
 | Users | One owner; one watchlist to start; one or more read-only display clients | Proposed |
 | Hosting | Local/LAN-first; public source and credential-free synthetic demo; remote access deferred | Proposed |
@@ -43,8 +43,8 @@ The project serves two purposes: a useful personal market display and demonstrab
 |---|---|---|
 | Backend | Go, current supported stable release | Strong typing, concurrency, cancellation, networking, single binary; diversify portfolio beyond Python and Java |
 | HTTP API | Go `net/http`, middleware; add a small router only if justified | Minimal dependencies, standard-library fundamentals |
-| Streaming | `github.com/coder/websocket` (validate and pin at setup) | WebSocket client/server; explicit reconnection and bounded buffering |
-| Market adapter | Finnhub REST and WebSocket behind the provider interface | Daily reference prices and trade subscriptions |
+| Client streaming | `github.com/coder/websocket` (validate and pin at setup) | Go gateway to browser and display clients, with reconnect and bounded buffering |
+| Market adapter | Finnhub REST only behind the provider interface | Staggered quotes and compatible daily references |
 | Storage | SQLite with `modernc.org/sqlite` ([ADR-003](adr/003-storage.md)) | Local watchlist and settings. Reference persistence remains conditional. |
 | Web dashboard | React + TypeScript + Vite, built-in state, browser `fetch` and WebSocket | Watchlist, settings, diagnostics and ticker preview |
 | Display application | Python 3, Pillow, compatible HUB75 library (prefer `rpi-rgb-led-matrix` Python bindings after hardware spike) | Native matrix rendering separated from business logic; reusable rendering interface |
@@ -69,10 +69,10 @@ Keep v1 local and single-provider. Revisit remote hosting, alerts, extra provide
 
 ### Market-data provider decision
 
-The owner selected Finnhub Free for M0-T02.4. Verify account coverage, delay, private display rights and use of daily references before integration. See [ADR-002](adr/002-market-data.md) and the [provider comparison](research/market-data-providers.md).
+The owner approved [REST-only polling](adr/002-market-data.md#rest-only-ingestion) for v1. During active trading, schedule one quote per symbol per minute, evenly spaced across the watchlist (one request every three seconds at 20 symbols). Use one schedule for all clients. Verify account coverage, delay, private display rights and use of daily references before integration. See the [provider comparison](research/market-data-providers.md).
 
 - Set a configurable active-symbol cap of 20, including any reference symbols. Enforce the provider limit centrally; clients do not open individual provider connections.
-- Display the last eligible trade, source, delay and verified coverage. Never imply consolidated coverage without evidence.
+- Display the latest eligible quote, source, age and verified coverage. Never imply consolidated coverage without evidence.
 - Retrieve previous regular-session close using an authorized, consistent provider/feed basis; compute change only when the baseline and current observation are compatible. Document adjustment and corporate-action handling; if an adjusted baseline is not reliable, display change as unavailable. Do not invent missing values.
 - Default to synthetic mode when running the public demo or automated tests. Synthetic data must be unmistakably labeled and deterministically generated. Do not commit captured live payloads, even as fixtures, without explicit permission.
 - No live feed is required to develop, test, install, or review the repository. Provider credentials stay server-side. Disable unnecessary trading access where possible; do not implement order endpoints.
@@ -83,12 +83,12 @@ The owner selected Finnhub Free for M0-T02.4. Verify account coverage, delay, pr
 
 ```mermaid
 flowchart TD
-    A[Finnhub REST and WebSocket] --> B[Provider adapter]
-    S[Synthetic market provider] --> B
+    A[Finnhub REST quotes] --> B[Go polling adapter]
+    S[Synthetic market provider] --> C
     B --> C[Normalize / validate / track feed state]
     C --> D[Latest-price state and bounded fan-out]
     C <--> F[(SQL configuration and optional daily references)]
-    F --> G[Go HTTP API and streaming gateway]
+    F --> G[Go HTTP API and client WebSocket gateway]
     D --> G
     G --> H[React dashboard and simulator]
     G --> I[Python display client]
@@ -97,16 +97,16 @@ flowchart TD
     G --> L[Health and metrics]
 ```
 
-Start with a **modular monolith**. One Go service owns market processing and database access. The browser and Python renderer use the same protocol whether the service runs on the Pi or a separate host. Validate single-Pi operation before selecting a permanent host.
+Start with a **modular monolith**. One Go service owns market processing and database access. The browser and Python renderer use the same protocol whether the service runs on the Pi or a separate host. Validate single-Pi operation before selecting a permanent host. See the [polling and delivery design](architecture.md).
 
 ### Data ownership and processing
 
-- Market adapter owns authentication, subscriptions, reconnect/backoff, REST baseline retrieval, and raw-provider translation.
+- The market adapter owns authentication, polling schedules, request deadlines, shared rate limits, retry backoff, REST baseline retrieval and provider translation. Client connections never trigger extra upstream requests.
 - Domain layer owns normalized market observations, decimal arithmetic, ordering, change calculation, feed status, and market-session interpretation. Use exact decimal arithmetic or explicitly scaled integers; publish prices as decimal strings in JSON. Preserve UTC source timestamps separately from receipt time; use America/New_York only for US trading calendar rules.
 - Latest-price state owns one latest eligible observation per symbol; ignore duplicate or older updates for state replacement and count them. Do not claim exactly-once delivery. A bounded, latest-value-per-symbol fan-out coalesces updates for slow clients, avoiding unlimited queues. Clients receive an authoritative snapshot on connection/reconnection and apply revisioned updates thereafter.
-- Persist the watchlist and settings. Keep latest observations in memory. Recover only the reference closes needed under [ADR-002](adr/002-market-data.md). Exclude periodic price sampling, per-trade writes and archives.
+- Persist the watchlist and settings. Keep latest observations in memory. Recover only the reference closes needed under [ADR-002](adr/002-market-data.md). Do not write per-poll samples or build a price archive.
 - Client apps own presentation only. They do not possess upstream API credentials or independently calculate authoritative changes. The hardware scroll loop runs independently of feed updates; renderer updates must not block network IO.
-- Separate upstream connection health, market session status, data source and per-symbol observation freshness. A quiet or closed market is not equivalent to a broken stream. During scheduled sessions, old observations get an age indicator; during disconnection retain the last known observation with a visible stale/offline label. Use exchange holiday/early-close calendar data, not weekdays alone.
+- Track polling health, market session, source and per-symbol freshness separately. A successful response with an unchanged timestamp cannot refresh the observation age. Show age for old observations during trading and flag retained values as stale on detected outages. Use an exchange calendar for holidays and early closes.
 
 ### Initial public contracts
 
@@ -114,13 +114,13 @@ Start with a **modular monolith**. One Go service owns market processing and dat
 |---|---|
 | `GET /api/v1/market/snapshot` | Latest observations, provider/coverage, server time, feed status and revision |
 | `GET /api/v1/watchlist` | Current active watchlist |
-| `PUT /api/v1/watchlist` | Validate symbols and cap; update configuration and reconcile subscriptions |
+| `PUT /api/v1/watchlist` | Validate symbols and cap, commit configuration and update the polling schedule |
 | `GET /api/v1/settings` | Display configuration |
 | `PUT /api/v1/settings` | Validate and persist display preferences |
 | `GET /healthz`, `GET /readyz`, `GET /metrics` | Process liveness, dependency readiness, and internal operational metrics |
 | `GET /api/v1/stream` (WebSocket upgrade) | Initial snapshot, followed by revisioned quote/status/config updates |
 
-A watchlist write commits to storage before acknowledging desired configuration. Subscription reconciliation exposes pending/failed symbols; a provider error must not masquerade as success. Reconnect clients receive a complete snapshot with the latest revision. Define revision scope per stream epoch or persistent sequence; a server restart must not cause clients to discard valid new messages.
+A watchlist write commits to storage before acknowledgment. Expose pending or failed quote retrieval separately from a successful save. Ignore late responses for removed symbols. Reconnecting clients receive a complete snapshot with the latest revision. Define revision scope per stream epoch or persistent sequence so a server restart cannot cause clients to discard valid updates.
 
 Example normalized observation (synthetic values):
 
@@ -179,7 +179,7 @@ Each milestone defines an ordered set of issue-sized tasks. Track milestone and 
 
 - Resolve open decisions (section 9); record architecture decisions ADR-001 through ADR-004 for scope/stack, feed, storage and hardware.
 - Establish initial use cases, data model outline, protocol outline and threat model.
-- Validate market API account, sample REST/stream capability, entitlement and permitted usage; retain notes, not unlicensed payloads. If rights are unclear, block M4 and continue in synthetic mode.
+- Validate market API account, REST quote freshness, entitlement and permitted usage. Keep aggregate evidence only. If rights are unclear, block M4 and continue in synthetic mode.
 - Research panel/Pi/adapter compatibility and create provisional bill of materials with power calculations. Schedule one-panel spike, no full-chain purchase.
 - Create initial milestone tracker and approve the plan.
 
@@ -217,16 +217,16 @@ Each milestone defines an ordered set of issue-sized tasks. Track milestone and 
 ### M4 — Integrate a real market feed
 
 - Confirm M0 rights/account gate; implement Finnhub adapter behind provider interface. Choose SDK or direct protocol via ADR after inspecting actual protocol.
-- Authenticate, subscribe/unsubscribe, normalize eligible trades, retrieve compatible daily baselines, handle REST limits and WebSocket reconnects with capped exponential backoff and jitter.
-- Implement calendar/session handling, explicit feed/source labels, stale/offline states, and recovery resubscription. Validate a test market session with the private feed.
+- Authenticate and implement the shared one-minute REST schedule in [ADR-002](adr/002-market-data.md#rest-only-ingestion). Normalize eligible quotes and fetch compatible daily references. Apply timeouts, bounded backoff with jitter and a shared request budget.
+- Implement calendar and session handling, explicit source labels, per-symbol age and stale/offline recovery. Verify that REST supports each claimed session before using EXT.
 - Require M1 clock readiness before accepting live events. Compare source and receipt timestamps alongside simultaneous clock-offset measurements. Use [the Finnhub experiment](research/finnhub-spike.md#clock-offset-and-trade-timestamps) to guide testing. Keep rejecting future timestamps unless synchronized measurements justify a bounded tolerance. Document the chosen limit and test timestamps at and beyond it. Preserve source time and ordering, and exclude negative ages from latency metrics.
-- Use a local fake upstream server to test disconnect, rate limiting, invalid messages, rejected symbols and retries. Keep real integration test opt-in.
+- Use a local fake HTTP server and test clock to exercise cadence, watchlist changes mid-request, unchanged timestamps, invalid quotes, timeouts, authorization failures, rate limits and recovery without request bursts. Keep real integration tests opt-in.
 
-**Gate:** private observation reaches backend/CLI during a market session, 20-symbol cap enforced, stale and source status correct, reconnect restores subscriptions, synthetic CI remains independent, secrets absent from logs and repo. Owner personally debugs one failure and explains feed-specific semantics. If live rights cannot be verified, mark M4 BLOCKED; never claim live integration in release evidence.
+**Gate:** Demonstrate authorized private REST polling across 20 symbols and enforce the cap. Verify cadence, freshness, source labels and automatic recovery after transient failures. Synthetic CI remains independent and credentials stay out of logs and source control. The owner debugs one failure and explains quote age versus polling frequency. If live rights cannot be verified, mark M4 BLOCKED.
 
 ### M5 — Implement web dashboard and simulator
 
-- Build watchlist and settings controls, current prices and a compact health panel. Show source, session, connection, active subscriptions, last event time, reconnects, invalid updates, uptime and delivery lag. Handle loading and error states.
+- Build watchlist and settings controls, current prices and a compact health panel. Show source, session, scheduled symbols, last successful poll, per-symbol quote age, failed requests, rate limits, client reconnects, invalid updates, uptime and delivery lag. Handle loading and error states.
 - Use React state and `fetch` for configuration. Apply the stream snapshot and subsequent updates, including reconnect and settings changes, without duplicating market calculations.
 - Implement a scalable scrolling ticker preview with explicit up/down signs, stale labels and source watermark in synthetic mode.
 - Add accessibility basics, frontend unit tests and Playwright flow covering watchlist change and preview.
@@ -273,9 +273,9 @@ These are proposed engineering targets, not claims of achieved performance. Use 
 | Synthetic ingest | 100 normalized observations/s across 20 symbols for 10 minutes, without unbounded memory growth |
 | Internal delivery latency | p95 under 250 ms from backend receipt to client receipt on a local test network; exclude upstream exchange latency |
 | Fan-out | 5 simultaneous clients; one deliberately slow consumer does not block others; coalescing/drop behavior observable |
-| Recovery | Within 30 seconds of a healthy upstream becoming available in controlled fault test, assuming provider accepts connection; document backoff configuration |
+| Recovery | In a controlled outage test, restore provider access within 30 seconds after the upstream accepts requests again. Measure each symbol’s return to fresh data separately and document backoff. |
 | Data integrity | Duplicate/out-of-order, missing baseline, invalid prices, day change, split and session cases covered by deterministic tests |
-| Stale status | Disconnected status within configured heartbeat deadline; closed-market data clearly identified; age visible for old observations |
+| Stale status | Mark retained quotes stale on detected polling outages. Detect client disconnection within the heartbeat deadline. Identify closed-market data and show age for old observations. |
 | Persistence | Restore watchlist and settings, then verify daily change recovery with and without a valid reference |
 | Code quality | Formatting, static checks, all tests, race detector, frontend build and dependency/secret scans pass; aim for at least 80% line coverage in core Go domain packages, without treating coverage as proof of correctness |
 | Hardware reliability | Two-hour supervised full-device soak; measured frame rate and documented power/temperature behavior; target at least 30 fps if the selected hardware supports it |

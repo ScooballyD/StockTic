@@ -1,6 +1,6 @@
 # StockTic
 
-A read-only US market ticker with a browser dashboard and a Raspberry Pi display.
+A read-only US market ticker with a browser dashboard and a Raspberry Pi display. The [planned architecture](docs/architecture.md) uses one Go backend to poll Finnhub over REST once per minute per symbol and push updates to both clients over WebSockets.
 
 Start with the [engineering plan](docs/PROJECT_PLAN.md) and [milestone tracker](docs/ROADMAP.md).
 See [scope and stack](docs/adr/001-scope-and-stack.md), [market-data requirements](docs/adr/002-market-data.md) and [local storage](docs/adr/003-storage.md) for the current decisions.

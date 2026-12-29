@@ -25,7 +25,7 @@ The owner chose a separate on/off setting and continuous scrolling. The backend 
 
 ## Changes and recovery
 
-Validate the full replacement before writing. In one short transaction, delete the previous positions and insert the new list. Roll back on failure. Only acknowledge a successful commit, then reconcile provider subscriptions outside the transaction. A rejected subscription must remain visible as a separate failure. Serialize competing writes and test that a failed edit leaves the previous order intact.
+Validate the full replacement before writing. In one short transaction, delete the previous positions and insert the new list. Roll back on failure. After commit, acknowledge the save and update the polling schedule outside the transaction. Report quote failures separately from storage success. Serialize competing writes and test that a failed edit leaves the previous order intact.
 
 ## Daily references after restart
 

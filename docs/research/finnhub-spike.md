@@ -125,7 +125,7 @@ The owner ran the experiment for 15 minutes starting 2026-12-28 at 20:20:38 UTC.
 
 Per-symbol median ages at receipt ranged from 16 to 26 seconds. The oldest sample was 42 seconds (DIS). No sample exceeded either freshness threshold. With on-time one-minute refreshes, that sample could reach roughly 102 seconds just before replacement. This is an estimate, not a measured display delay.
 
-Recommend staggered one-minute REST polling for regular trading, pending owner approval. A timestamp advance does not require a price change. This run leaves sustained reliability, venue coverage, extended hours, daily reference recovery and usage rights open.
+The owner approved [staggered REST-only polling](../adr/002-market-data.md#rest-only-ingestion) for v1. The WebSocket experiments above remain comparison evidence. A timestamp advance does not require a price change. This run leaves sustained reliability, venue coverage, extended hours, daily reference recovery and usage rights open.
 
 #### Polling functions
 

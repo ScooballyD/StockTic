@@ -19,7 +19,7 @@ The [engineering plan](PROJECT_PLAN.md) defines the gates in section 5. This roa
 | Task | Status | Evidence needed |
 | --- | --- | --- |
 | M0-T01 · Scope and stack | DONE | Owner confirmed scope and stack in [ADR-001](adr/001-scope-and-stack.md). Continuous operation preferred. Host selection deferred to the M6 test. |
-| M0-T02 · Feed and rights | IN_PROGRESS | [Finnhub Free](adr/002-market-data.md) returned [300/300 usable quotes](research/finnhub-spike.md#regular-session-polling-results) across 20 symbols despite earlier [streaming gaps](research/finnhub-spike.md#etf-delivery-results). Review one-minute REST polling with the owner. Extended hours, close recovery, account coverage and usage rights remain open. |
+| M0-T02 · Feed and rights | IN_PROGRESS | Owner approved [REST-only polling](adr/002-market-data.md#rest-only-ingestion) after [300/300 usable quotes](research/finnhub-spike.md#regular-session-polling-results) and [streaming gaps](research/finnhub-spike.md#etf-delivery-results). Verify sustained coverage, extended hours, close recovery and usage rights before live integration. |
 | M0-T03 · Storage and SQL review | IN_PROGRESS | [ADR-003](adr/003-storage.md) records the approved SQLite and Go driver choice. [T03.4 tests](testing.md#file-backed-sqlite-spike) passed locally. Schema sign-off and reference recovery remain open. |
 | M0-T04 · Hardware | NOT_STARTED | ADR-004, compatible priced parts, power calculations and one-panel test plan. Purchases require approval. |
 | M0-T05 · System outline | NOT_STARTED | Review use cases, data model, protocol and threat model. Compare a loopback-only Pi renderer with an authenticated LAN renderer. Document local access, browser origins and owner-only writes. |
@@ -48,8 +48,16 @@ The [Finnhub clock experiment](research/finnhub-spike.md#clock-offset-and-trade-
 | Milestone | Status | Evidence required |
 | --- | --- | --- |
 | M1 · Startup | NOT_STARTED | Demonstrate automatic NTP synchronization and measured clock accuracy at startup. Test an offline boot, continued synthetic operation and automatic live readiness once time is verified. |
-| M4 · Live timestamps | NOT_STARTED | Record clock offset during a live stream. Justify the future timestamp limit, including zero if appropriate, and test acceptance and rejection at the boundary. |
+| M4 · Live timestamps | NOT_STARTED | Record clock offset during live REST polling. Justify the future timestamp limit, including zero if appropriate, and test acceptance and rejection at the boundary. |
 | M7 · Drift and recovery | NOT_STARTED | Inject drift, clock jumps and loss of synchronization. Verify stale indicators, health reporting and automatic recovery with fresh data. Link measured recovery times and runbook steps. |
+
+### Market data delivery
+
+| Milestone | Status | Evidence required |
+| --- | --- | --- |
+| M2 · Client updates | NOT_STARTED | Use synthetic data to verify that the backend pushes snapshots and updates to both clients over WebSockets independently of the provider. |
+| M4 · REST ingestion | NOT_STARTED | After the rights gate, verify the [shared polling schedule](architecture.md#from-provider-to-display) with up to 20 symbols. Measure per-symbol freshness, test watchlist edits, and verify that additional displays do not multiply requests. |
+| M7 · Polling recovery | NOT_STARTED | Test timeouts, rate limits and stale indicators. Measure provider recovery and per-symbol freshness separately against the [engineering targets](PROJECT_PLAN.md). |
 
 ## M1 repository structure
 

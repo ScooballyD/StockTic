@@ -16,15 +16,15 @@ Reviewed 2026-12-20 UTC against [ADR-002](../adr/002-market-data.md). This is a 
 
 ## Capacity for 20 symbols
 
-Use a single backend subscription for both displays. Alpaca leaves 10 symbol slots and Finnhub leaves 30. For a conservative illustration, 20 separate daily reference requests would consume 10% of one minute's Alpaca historical budget. Finnhub could handle 20 individual quote requests in a minute, but recommends streaming for continuous updates.
+The original comparison considered streaming capacity. The owner subsequently approved [REST-only ingestion](../adr/002-market-data.md#rest-only-ingestion) after the [polling experiment](finnhub-spike.md#regular-session-polling-results). At 20 symbols the shared schedule uses 20 quote requests per minute. Include retries and reference requests when checking the account budget.
 
 At one Twelve Data credit per symbol, a 20-symbol refresh needs at least three minute windows at 8 credits/minute. A five-minute cadence over 390 regular-session minutes costs 20 × 78 = 1,560 credits per day. A 15-minute cadence costs 520, but leaves little room for delivery delays and cannot resolve display restrictions.
 
 ## Finnhub validation
 
 1. Check the terms at signup for individual eligibility, personal display on the Pi and browser, and use of the minimum reference closes. Record dated evidence. Do not enable live integration with unresolved rights.
-2. Test the authorized free account with 20 symbols including ETFs. Check actual venue coverage, trade eligibility and extended sessions. Record subscription failures and aggregate timing measurements without credentials or raw payloads.
+2. Verify sustained REST quote coverage for 20 symbols including ETFs. Check venues, quote eligibility and extended sessions. Record aggregate timing and failures without credentials or raw payloads.
 3. Check the previous close against the last completed session, including a weekend and split scenario using synthetic inputs where needed. Compare an uninterrupted session with a cold start. If the reference is incompatible, show an unavailable change.
-4. Confirm delayed regular trades never gain an EXT label. Exercise invalid subscriptions, quiet symbols and disconnects with synthetic inputs. Record any missing capabilities for M0-T02.5 and M0-T03.
+4. Confirm delayed regular quotes never gain an EXT label. Exercise rejected symbols, quiet periods and HTTP failures with synthetic inputs. Record any missing capabilities for M0-T02.5 and M0-T03.
 
 If Finnhub fails, continue synthetic development and review Alpaca with the owner. Do not add a second integration. Alpaca documents [IEX-only paper accounts](https://docs.alpaca.markets/us/docs/paper-trading). Verify actual eligibility for [delayed SIP](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data) before relying on broader coverage.
