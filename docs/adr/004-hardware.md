@@ -22,7 +22,11 @@ On 2026-12-29 the owner selected the [Adafruit RGB Matrix Bonnet 3211](https://w
 
 ## One-panel prototype budget
 
-The owner reports acquiring all hardware for the one-panel prototype. The table reflects the recommended shopping list. Confirm actual models, package contents and delivered cost against receipts and labels. Plan for headless setup over Wi-Fi with the development computer.
+The owner reports acquiring all hardware for the one-panel prototype. Plan for headless setup over Wi-Fi with the development computer.
+
+- [x] Prototype components acquired and inventory review closed by the owner.
+- [x] Delivered-cost review closed by the owner. The table remains an estimate. No final receipt total was supplied.
+- [ ] Verify the included HUB75 ribbon and power harness against the [adapter and power checklist](#adapter-and-power-checklist).
 
 | Item | US estimate |
 | --- | ---: |
