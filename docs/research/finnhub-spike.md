@@ -11,6 +11,22 @@ The watchlist check sends one request per symbol with a one-second pause between
 
 The run time, session and quote ages were not reported. Exchange coverage, latency, split handling, closing-price rollover, streaming capacity and usage rights remain unverified. Keep only aggregate evidence here.
 
+### Extended-hours REST checks
+
+On 2026-12-29 the owner reported the pre-close baseline for the 2:55 PM Central checkpoint. The output did not include an exact start time. All 20 quotes returned and both change calculations matched to two decimal places for all 20.
+
+| Checkpoint (Central) | AAPL age | NVDA age | SPY age | QQQ age |
+| --- | ---: | ---: | ---: | ---: |
+| Dec 29 pre-close | 13 s | 15 s | 28 s | 30 s |
+| Dec 29 first after-hours check (~3:20 PM Central) | 20m57s | 21m00s | 21m14s | 21m15s |
+| Dec 29 second after-hours check (~3:40 PM Central) | 40m42s | 40m44s | 40m58s | 40m59s |
+
+Both after-hours checks returned 20/20 quotes with matching change calculations. Ages ranged from 20m57s to 21m18s, then 40m42s to 41m02s. The four tracked ages rose by 19m44s–19m45s. Reported changes stayed the same across all 20 symbols. The output omitted exact start times.
+
+No after-hours update was evident in either sample. This is consistent with quotes held near the regular close. It does not verify an official closing price or rule out extended coverage in other sessions. Keep EXT off for these observations. Check premarket separately on Dec 30 at 8:00 and 8:15 AM Central.
+
+Compare each later quote age with the elapsed time since the regular close, allowing for sequential requests. A timestamp after the close is evidence of an update. Verify the observation represents an eligible extended-hours trade before labeling it EXT.
+
 ## Phase D · WebSocket experiment
 
 Run from `scripts/spikes/finnhub` with the key already set locally. Run one command at a time. [Finnhub's protocol](https://finnhub.io/docs/api) allows one connection per key. The upstream handshake uses a token in the URL, so keep request tracing off and never share raw connection diagnostics.

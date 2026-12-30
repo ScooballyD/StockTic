@@ -1,14 +1,14 @@
 # ADR-003 · Local storage
 
-**Owner approved SQLite and modernc.org/sqlite. Two-table schema awaiting T03.5 sign-off.** The [storage comparison](../research/storage-comparison.md) records the alternatives. The [roadmap](../ROADMAP.md) tracks remaining validation.
+**Owner approved SQLite, modernc.org/sqlite and the two-table schema on 2026-12-29.** The [storage comparison](../research/storage-comparison.md) records the alternatives. The [roadmap](../ROADMAP.md) tracks remaining validation.
 
 ## Decision
 
 The Go backend owns a local SQLite file outside the web root. The isolated T03.4 spike tested [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite) v1.64.0. Start with native development. Docker remains optional for a demonstrated project need. Skip the standalone Docker exercise.
 
-## Proposed schema
+## Approved schema
 
-The [SQL draft](../../scripts/spikes/storage/schema.sql) targets a disposable empty database. Production migrations belong to M3.
+The [tested schema](../../scripts/spikes/storage/schema.sql) targets a disposable empty database. Production migrations belong to M3. Persist only the watchlist and display settings. Refetch closes after restart and show an unavailable percentage whenever the comparison cannot be verified.
 
 | Table | Invariant | Backend responsibility |
 | --- | --- | --- |

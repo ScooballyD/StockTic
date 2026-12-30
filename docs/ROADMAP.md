@@ -19,10 +19,10 @@ The [engineering plan](PROJECT_PLAN.md) defines the gates in section 5. This roa
 | Task | Status | Evidence needed |
 | --- | --- | --- |
 | M0-T01 · Scope and stack | DONE | Owner confirmed scope and stack in [ADR-001](adr/001-scope-and-stack.md). Continuous operation preferred. Host selection deferred to the M6 test. |
-| M0-T02 · Feed and rights | IN_PROGRESS | Owner approved [REST-only polling](adr/002-market-data.md#rest-only-ingestion) after [300/300 usable quotes](research/finnhub-spike.md#regular-session-polling-results) and [streaming gaps](research/finnhub-spike.md#etf-delivery-results). Verify sustained coverage, extended hours, close recovery and usage rights before live integration. |
-| M0-T03 · Storage and SQL review | IN_PROGRESS | [ADR-003](adr/003-storage.md) records the approved SQLite and Go driver choice. [T03.4 tests](testing.md#file-backed-sqlite-spike) passed locally. Schema sign-off and reference recovery remain open. |
-| M0-T04 · Hardware | NOT_STARTED | ADR-004, compatible priced parts, power calculations and one-panel test plan. Purchases require approval. |
-| M0-T05 · System outline | NOT_STARTED | Review use cases, data model, protocol and threat model. Compare a loopback-only Pi renderer with an authenticated LAN renderer. Document local access, browser origins and owner-only writes. |
+| M0-T02 · Feed and rights | IN_PROGRESS | Owner approved [REST-only polling](adr/002-market-data.md#rest-only-ingestion) after [300/300 usable quotes](research/finnhub-spike.md#regular-session-polling-results) and [streaming gaps](research/finnhub-spike.md#etf-delivery-results). [Two after-hours checks](research/finnhub-spike.md#extended-hours-rest-checks) showed no fresh updates. Premarket, overnight, sustained coverage, close recovery and usage rights remain open. |
+| M0-T03 · Storage and SQL review | DONE | [Owner-approved schema](adr/003-storage.md#approved-schema) and [file-backed tests](testing.md#file-backed-sqlite-spike). Live close recovery remains with M0-T02.4. |
+| M0-T04 · Hardware | IN_PROGRESS | Owner reports all [one-panel prototype hardware](adr/004-hardware.md#one-panel-prototype-budget) acquired. Confirm actual parts, included cables and delivered cost. Physical compatibility awaits the M6 test. |
+| M0-T05 · System outline | IN_PROGRESS | Owner approved the [single-Pi target and private dashboard](adr/001-scope-and-stack.md#hosting-and-access), [renderer access](architecture.md#access-boundaries), [REST and WebSocket flow](architecture.md#from-provider-to-display) and [outage behavior](architecture.md#failure-recovery). Review authentication and remaining threat scenarios. |
 | M0-T06 · Gate review | NOT_STARTED | Owner approval of plan and tracker, evidence links and owner explanation of coverage and backend responsibilities |
 
 Record each deferred decision with its owner, resolution condition and affected milestone. Resolve safety and usage questions before starting dependent work. Synthetic development can proceed independently of live rights.
@@ -33,9 +33,9 @@ For SQL, start with Harvard's **CS50 SQL — Relating** on YouTube. The chapters
 
 The [engine comparison](research/storage-comparison.md) informed the owner's selection of SQLite with `modernc.org/sqlite`. Use native development. Revisit Docker only if it serves a concrete project requirement.
 
-- **T03.3** · Review the [draft schema](../scripts/spikes/storage/schema.sql). [CS50 SQL — Designing](https://www.youtube.com/watch?v=QzRW6bfv3Fo&t=2727s) covers the constraints behind the watchlist limit and settings row.
+- **T03.3** · Reviewed the [schema](../scripts/spikes/storage/schema.sql). [CS50 SQL — Designing](https://www.youtube.com/watch?v=QzRW6bfv3Fo&t=2727s) covers the constraints behind the watchlist limit and settings row.
 - **T03.4** · [File-backed tests](testing.md#file-backed-sqlite-spike) passed on Windows, including failed edits, concurrent reads and saves, migration, restart, zero-speed rejection, off/on settings and backup recovery. Linux ARM64 cross-compiled. Pi execution remains unverified.
-- **T03.5** · [CI run #10](https://github.com/ScooballyD/StockTic/actions/runs/51421939048) passed all checks including file-backed recovery. [ADR-003](adr/003-storage.md#daily-references-after-restart) records the refetch plan and fallback. The owner will verify live reference availability under M0-T02.4 before relying on it in M4. Two-table schema awaiting owner sign-off.
+- **T03.5** · [CI run #10](https://github.com/ScooballyD/StockTic/actions/runs/51421939048) passed all checks including file-backed recovery. On 2026-12-29 the owner approved [refetching closes after restart](adr/003-storage.md#daily-references-after-restart) and showing an unavailable percentage without a verified baseline. Verify live recovery under M0-T02.4 before relying on it in M4.
 
 ## Verification across milestones
 

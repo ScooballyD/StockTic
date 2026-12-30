@@ -28,7 +28,7 @@ The project serves two purposes: a useful personal market display and demonstrab
 | Data source | Finnhub Free via REST-only polling and deterministic synthetic mode | Polling approved, live coverage and rights pending |
 | Display | Indoor, horizontal, full-color HUB75 LED matrix; 32 pixels high; scalable width | Target: 24–36 in, $150–$300 total hardware; verify BOM in M0 |
 | Users | One owner; one watchlist to start; one or more read-only display clients | Proposed |
-| Hosting | Local/LAN-first; public source and credential-free synthetic demo; remote access deferred | Proposed |
+| Hosting | Standalone Pi 4 target, private owner-only LAN dashboard, isolated credential-free synthetic demo. Remote access deferred. | [Approved target](adr/001-scope-and-stack.md#hosting-and-access), validate in M6 |
 | Primary engineering language | Go; TypeScript for web; Python for native panel renderer | Proposed |
 | Runtime AI | None | Proposed |
 | Source repository | Public source code; no keys, private data, or unlicensed market datasets | Proposed |
@@ -45,7 +45,7 @@ The project serves two purposes: a useful personal market display and demonstrab
 | HTTP API | Go `net/http`, middleware; add a small router only if justified | Minimal dependencies, standard-library fundamentals |
 | Client streaming | `github.com/coder/websocket` (validate and pin at setup) | Go gateway to browser and display clients, with reconnect and bounded buffering |
 | Market adapter | Finnhub REST only behind the provider interface | Staggered quotes and compatible daily references |
-| Storage | SQLite with `modernc.org/sqlite` ([ADR-003](adr/003-storage.md)) | Local watchlist and settings. Reference persistence remains conditional. |
+| Storage | SQLite with `modernc.org/sqlite` ([ADR-003](adr/003-storage.md)) | Local watchlist and display settings only. Refetch daily references on restart. |
 | Web dashboard | React + TypeScript + Vite, built-in state, browser `fetch` and WebSocket | Watchlist, settings, diagnostics and ticker preview |
 | Display application | Python 3, Pillow, compatible HUB75 library (prefer `rpi-rgb-led-matrix` Python bindings after hardware spike) | Native matrix rendering separated from business logic; reusable rendering interface |
 | Hardware | Raspberry Pi 4 preferred, Pi 5 only if justified by compatibility spike; compatible level-shifting matrix adapter, HUB75 panels | Pi model selected only after compatibility and cost checks |
@@ -87,7 +87,7 @@ flowchart TD
     S[Synthetic market provider] --> C
     B --> C[Normalize / validate / track feed state]
     C --> D[Latest-price state and bounded fan-out]
-    C <--> F[(SQL configuration and optional daily references)]
+    C <--> F[(SQLite watchlist and display settings)]
     F --> G[Go HTTP API and client WebSocket gateway]
     D --> G
     G --> H[React dashboard and simulator]
@@ -144,8 +144,8 @@ Use a message envelope with `type`, `schema_version`, `stream_epoch`, `revision`
 
 ### Security and deployment
 
-- Bind development services to loopback by default. Private LAN access requires explicit configuration, authenticated owner mutation routes and authenticated device access. Use TLS on untrusted networks; do not expose the database, metrics, or administrative APIs publicly.
-- Keep renderer access read-only. For a single Pi, evaluate a loopback-only renderer connection in the M0-T05 threat model. Check local processes, browser origins and LAN isolation before simplifying credentials. Until approved, use separate scoped device credentials. Always authenticate networked devices and owner changes. Protect cookie-based mutations against CSRF, keep tokens out of URLs, redact sensitive headers and document credential rotation.
+- Bind development services to loopback by default. Explicitly enable private LAN access for the live dashboard. Require the installation's single owner account for live dashboard reads, streams and changes. Use TLS on untrusted networks. Keep the database, metrics and administrative interfaces private.
+- Prefer loopback for the local renderer. Use authenticated LAN access for a separate host. In both cases use separate read-only device credentials and keep rendering independent of browser sessions. Protect cookie-based mutations against CSRF, keep tokens out of URLs, redact sensitive headers and document credential rotation. See [access boundaries](architecture.md#access-boundaries).
 - Validate all user input, limit request sizes, enforce WebSocket origin and connection limits, and keep provider secrets in environment or protected runtime secret storage. `.env.example` contains placeholders only; `.gitignore` excludes local secrets. Do not send keys or private payloads to coding agents.
 - Document one native development path based on ADR-003. Use `systemd` for Pi autostart and recovery, isolate GPIO permissions and keep the backend unprivileged. Document log inspection and database backup/restore. Any public demo uses synthetic data only.
 
@@ -207,7 +207,7 @@ Each milestone defines an ordered set of issue-sized tasks. Track milestone and 
 
 ### M3 — Add durable state
 
-- Write migrations and constraints for the watchlist and settings. Add bounded reference storage only if ADR-003 justifies it and provider terms permit it.
+- Implement migrations and constraints for the [approved two-table schema](adr/003-storage.md#approved-schema). Keep closing prices in memory and refetch them after restart. Price persistence requires separate owner approval and confirmed rights.
 - Implement repositories, validated configuration endpoints, transactional watchlist update and desired-state reconciliation boundary.
 - Recover daily references at startup and session rollover. Discard obsolete references and isolate synthetic and live data.
 - Test migrations, restart, invalid writes, database failure, missing or incompatible closes and symbol removal.
@@ -275,7 +275,7 @@ These are proposed engineering targets, not claims of achieved performance. Use 
 | Fan-out | 5 simultaneous clients; one deliberately slow consumer does not block others; coalescing/drop behavior observable |
 | Recovery | In a controlled outage test, restore provider access within 30 seconds after the upstream accepts requests again. Measure each symbol’s return to fresh data separately and document backoff. |
 | Data integrity | Duplicate/out-of-order, missing baseline, invalid prices, day change, split and session cases covered by deterministic tests |
-| Stale status | Mark retained quotes stale on detected polling outages. Detect client disconnection within the heartbeat deadline. Identify closed-market data and show age for old observations. |
+| Stale status | Follow [failure recovery](architecture.md#failure-recovery). Send heartbeats every 10 seconds and detect 30 seconds of silence. While enabled, scroll retained quotes with per-symbol warnings throughout outages. Identify closed-market data and show age for old observations. |
 | Persistence | Restore watchlist and settings, then verify daily change recovery with and without a valid reference |
 | Code quality | Formatting, static checks, all tests, race detector, frontend build and dependency/secret scans pass; aim for at least 80% line coverage in core Go domain packages, without treating coverage as proof of correctness |
 | Hardware reliability | Two-hour supervised full-device soak; measured frame rate and documented power/temperature behavior; target at least 30 fps if the selected hardware supports it |
@@ -316,7 +316,7 @@ market-ticker/
       domain/
       market/          # provider interface + synthetic + Finnhub adapters
       state/           # latest observations + fan-out
-      storage/         # configuration and permitted daily references
+      storage/         # watchlist and display settings
       transport/       # HTTP + WebSocket
       config/
     migrations/
@@ -361,7 +361,7 @@ The planning baseline targets backend engineering experience, a Go backend, US s
 | Data rights and account entitlements | Verify Finnhub coverage, private display and necessary reference use. Continue synthetic development if unresolved. | M0, M4 |
 | Live reference recovery | [SQLite tests](testing.md#file-backed-sqlite-spike) passed. Verify Finnhub can supply compatible closes after restart. Follow [ADR-003](adr/003-storage.md#daily-references-after-restart) before considering any price storage. | M0, M3, M4 |
 | Dependency versions and driver compatibility | Pin after smoke tests; do not guess versions | M0, M1, M6 |
-| Host and device access | Review loopback trust in M0-T05. Choose the Pi or spare host after the M6 panel test and verify the deployed access controls in M7. | M0, M6, M7 |
+| Host and device access | Owner confirms Pi or fallback host after M6 measurements. Verify the [approved access model](adr/001-scope-and-stack.md#hosting-and-access) in M7. | M0, M6, M7 |
 | Exact agent workflow and skill triggers | Skills-first baseline; trial a real issue and test discovery, activation and handoff before expanding | M1 |
 
 Follow the [roadmap](ROADMAP.md) for the next unblocked task. Begin M1 after the M0 gate is met.
