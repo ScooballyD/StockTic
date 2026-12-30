@@ -1,11 +1,11 @@
 # StockTic
 
-A read-only US market ticker with a browser dashboard and a Raspberry Pi display.
+A read-only US market ticker with a browser dashboard and a Raspberry Pi display. The [planned architecture](docs/architecture.md) uses one Go backend to poll Finnhub over REST once per minute per symbol and push updates to both clients over WebSockets.
 
 Start with the [engineering plan](docs/PROJECT_PLAN.md) and [milestone tracker](docs/ROADMAP.md).
-See [scope and stack](docs/adr/001-scope-and-stack.md) and [market-data requirements](docs/adr/002-market-data.md) for the current decisions.
+See [scope and stack](docs/adr/001-scope-and-stack.md), [market-data requirements](docs/adr/002-market-data.md) and [local storage](docs/adr/003-storage.md) for the current decisions.
 
-This is a planning scaffold. Component instructions, build files, manifests and CI are placeholders pending M1. There is no runnable application yet.
+The application is still in development. [CI](.github/workflows/ci.yml) runs offline Finnhub and SQLite checks for the [technical spikes](scripts/spikes/). The [testing guide](docs/testing.md) explains how to run the file-backed SQLite tests locally. The first runnable application skeleton is planned for M1.
 
 ## Repository skills
 

@@ -59,7 +59,7 @@ func TestReconnectAndResubscribe(t *testing.T) {
 	defer server.Close()
 	var out strings.Builder
 	err := runStream(ctx, &out, watchlistSymbols, 0, func(ctx context.Context, s *streamStats) error {
-		return streamSession(ctx, &out, server.URL, key, watchlistSymbols, s)
+		return streamSession(ctx, &out, server.URL, key, watchlistSymbols, s, nil)
 	})
 	log := out.String()
 	if err != errRejected || connections.Load() != 2 || !strings.Contains(log, "newer=2") || !strings.Contains(log, "1/20") || strings.Contains(log, "private") || strings.Contains(log, "dummy") {
@@ -76,7 +76,7 @@ func TestHandshakeFailure(t *testing.T) {
 			http.Error(w, "private", code)
 		}))
 		var out strings.Builder
-		err := streamSession(t.Context(), &out, server.URL, "dummy", watchlistSymbols, newStats(watchlistSymbols))
+		err := streamSession(t.Context(), &out, server.URL, "dummy", watchlistSymbols, newStats(watchlistSymbols), nil)
 		server.Close()
 		if calls.Load() != 1 || err != errRejected || out.String() != fmt.Sprintf("Handshake refused: HTTP %d\n", code) {
 			t.Fatal(code, err, out.String())
@@ -112,7 +112,7 @@ func TestCancelQuietSocket(t *testing.T) {
 	defer server.Close()
 	symbols := []string{"DEMO"}
 	err := runStream(ctx, io.Discard, symbols, 0, func(ctx context.Context, s *streamStats) error {
-		return streamSession(ctx, io.Discard, server.URL, "dummy", symbols, s)
+		return streamSession(ctx, io.Discard, server.URL, "dummy", symbols, s, nil)
 	})
 	if err != nil || ctx.Err() != context.Canceled {
 		t.Fatal(err, ctx.Err())

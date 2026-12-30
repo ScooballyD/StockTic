@@ -6,15 +6,46 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"time"
 )
 
+func selectSymbols(stream, watchlist, spy, reverse, compareREST bool) ([]string, error) {
+	if (spy && (!stream || watchlist)) || ((reverse || compareREST) && (!stream || !watchlist)) {
+		return nil, fmt.Errorf("-spy requires -stream alone; -reverse and -compare require -stream -watchlist")
+	}
+	if spy {
+		return []string{"SPY"}, nil
+	}
+	if !watchlist {
+		return []string{"AAPL"}, nil
+	}
+	symbols := slices.Clone(watchlistSymbols)
+	if reverse {
+		slices.Reverse(symbols)
+	}
+	return symbols, nil
+}
+
 func main() {
+	poll := flag.Bool("poll", false, "poll all 20 REST quotes once per minute for 15 minutes (use alone)")
 	watchlist := flag.Bool("watchlist", false, "check 20 Finnhub symbols once")
-	stream := flag.Bool("stream", false, "observe Finnhub trades for AAPL or the watchlist")
+	stream := flag.Bool("stream", false, "observe Finnhub trades for AAPL, SPY or the watchlist")
+	spy := flag.Bool("spy", false, "stream SPY alone")
+	reverse := flag.Bool("reverse", false, "reverse watchlist subscription order")
+	compareREST := flag.Bool("compare", false, "compare ETF REST timestamps with watchlist stream activity")
 	duration := flag.Duration("duration", time.Minute, "stream observation period, e.g. 90s")
 	flag.Parse()
+	if *poll && flag.NFlag() != 1 {
+		fmt.Fprintln(os.Stderr, "use -poll alone (fixed 15-minute watchlist experiment)")
+		os.Exit(2)
+	}
+	symbols, err := selectSymbols(*stream, *watchlist, *spy, *reverse, *compareREST)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
 	if *duration <= 0 || flag.NArg() > 0 {
 		flag.Usage()
 		os.Exit(2)
@@ -29,16 +60,30 @@ func main() {
 		os.Exit(1)
 	}
 
+	if *poll {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		err := runPoll(ctx, os.Stdout, func(ctx context.Context, symbol string) (Quote, error) {
+			return fetchQuoteContext(ctx, quoteEndpoint, key, symbol)
+		})
+		stop()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+
 	if *stream {
-		symbols := []string{"AAPL"}
-		if *watchlist {
-			symbols = watchlistSymbols
+		var comparison *quoteComparison
+		if *compareREST {
+			comparison = &quoteComparison{endpoint: quoteEndpoint}
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		ctx, cancel := context.WithTimeout(ctx, *duration)
 		fmt.Printf("Finnhub WebSocket experiment | %d symbols | %s | Ctrl+C to stop\n", len(symbols), *duration)
+		fmt.Println("Subscription order:", symbols)
 		err := runStream(ctx, os.Stdout, symbols, time.Second, func(ctx context.Context, stats *streamStats) error {
-			return streamSession(ctx, os.Stdout, "wss://ws.finnhub.io", key, symbols, stats)
+			return streamSession(ctx, os.Stdout, "wss://ws.finnhub.io", key, symbols, stats, comparison)
 		})
 		cancel()
 		stop()

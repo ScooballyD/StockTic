@@ -14,7 +14,7 @@ import (
 
 // Finnhub requires the token in its WebSocket URL. Never log the URL,
 // a raw handshake error or a provider message (which can echo input).
-func streamSession(ctx context.Context, out io.Writer, endpoint, key string, symbols []string, stats *streamStats) error {
+func streamSession(ctx context.Context, out io.Writer, endpoint, key string, symbols []string, stats *streamStats, comparison *quoteComparison) error {
 	setup, done := context.WithTimeout(ctx, 10*time.Second)
 	defer done()
 	opts := &websocket.DialOptions{HTTPClient: &http.Client{
@@ -41,6 +41,10 @@ func streamSession(ctx context.Context, out io.Writer, endpoint, key string, sym
 	// Ping checks connectivity even when no symbols trade. The reader handles
 	// pong frames. Stop and join the ping goroutine before reconnecting.
 	readCtx, cancel := context.WithCancel(ctx)
+	if comparison != nil && !comparison.failed {
+		finish := comparison.start(readCtx, key, stats, out)
+		defer finish()
+	}
 	stopped := make(chan struct{})
 	go func() {
 		defer close(stopped)
