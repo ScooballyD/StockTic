@@ -21,9 +21,9 @@ Central processing keeps credentials on one host and prevents clients from disag
 
 ## Hosting and access
 
-The owner approved private LAN access for v1. One owner account per installation controls both viewing and editing the live dashboard. No internet-facing dashboard or guest access. The ticker runs unattended without an active browser session.
+The owner approved private LAN access for v1. One local password account per installation controls both viewing and editing the live dashboard. Use locally trusted HTTPS and secure WebSockets. No internet-facing dashboard or guest access. The ticker runs unattended without an active browser session.
 
-Prefer a read-only renderer connection over loopback on the Pi. This keeps display traffic independent of the LAN. If the backend moves to a separate host, use an authenticated read-only LAN connection and handle network interruptions. Retain scoped device credentials in both arrangements. See the [access boundaries](../architecture.md#access-boundaries).
+Prefer a read-only renderer connection over loopback on the Pi. This keeps display traffic independent of the LAN. If the backend moves to a separate host, use an authenticated read-only LAN connection and handle network interruptions. Automatically provision a persistent, scoped credential per renderer in both arrangements. See the [authentication and threat model](../architecture.md#authentication-and-threat-model).
 
 ## Decision boundary
 

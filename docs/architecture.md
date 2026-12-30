@@ -14,6 +14,27 @@ The [approved target](adr/001-scope-and-stack.md#hosting-and-access) is one Pi 4
 
 Check browser origins against the configured dashboard origins and enforce authentication separately. Keep the renderer on loopback when colocated. Other processes on the Pi can reach loopback, so retain device authentication. If Go and SQLite move to the spare host, explicitly enable the read-only renderer connection over the LAN. That connection now depends on network availability. The credential-free synthetic demo stays isolated from live data and owner configuration.
 
+## Authentication and threat model
+
+The owner approved these v1 requirements for the private installation. The credential-free synthetic demo remains separate.
+
+| Threat | Planned control |
+| --- | --- |
+| Unauthorized setup or password guessing | Set one local owner password during trusted initial setup. No public registration or default password. Store only a salted password hash in a protected file outside the web root and SQLite. Apply progressive delays after five failed attempts. Provide a local administrator reset that revokes owner sessions. |
+| Stolen or abandoned browser session | Use an opaque session ID in a Secure, HttpOnly, SameSite cookie. Keep session state in Go memory. Expire after 24 hours without owner activity or seven days from login, whichever happens first. Background updates and heartbeats do not count as activity. |
+| Forged browser requests | Require CSRF protection for cookie-authenticated changes. Check allowed browser origins on WebSocket upgrades and authorize every operation. |
+| Network interception | Use locally trusted HTTPS and WSS for the deployed dashboard and any LAN renderer. Establish trust on each client during setup. Permit plain HTTP for loopback-only development. Document certificate renewal before deployment. |
+| Compromised renderer | Generate a unique, persistent read-only token automatically for each renderer. Restrict file access, support revocation and rotation, and reject configuration writes. Never send the provider key to a client. |
+| Leaked secrets or stolen hardware | Restrict access to credentials, keep them out of URLs and logs, and rotate exposed secrets. Physical access to storage remains a risk because unattended boot requires access to runtime credentials. |
+
+### Unattended operation
+
+Logout and expiry invalidate the affected session and close its dashboard streams. Backend restart clears all browser sessions. On authentication failure, stop dashboard retries and show sign-in. Owner session loss must never stop polling, change the saved display state or disconnect the independently authenticated renderer.
+
+Start the backend and renderer at boot and restart failed services automatically. After restart the renderer reuses its own credential without owner login. A revoked credential requires reprovisioning. Keep automatic retries for transient outages separate from authentication failures.
+
+**Planned verification:** With synthetic updates running, simulate both session deadlines, logout and backend restart. Confirm old sessions cannot fetch snapshots or reopen streams. Verify polling and display updates continue through browser expiry and resume after restart without login. Reject disallowed browser origins, forged writes, revoked tokens and renderer writes. Test certificate renewal and a cold boot with the display saved off.
+
 ## From provider to display
 
 One Go backend runs on the selected host and owns the provider credentials, watchlist and latest observations. The [component diagram](PROJECT_PLAN.md#component-model) shows how the same backend serves the dashboard and Pi.

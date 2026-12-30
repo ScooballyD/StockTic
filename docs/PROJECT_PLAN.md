@@ -144,7 +144,7 @@ Use a message envelope with `type`, `schema_version`, `stream_epoch`, `revision`
 
 ### Security and deployment
 
-- Bind development services to loopback by default. Explicitly enable private LAN access for the live dashboard. Require the installation's single owner account for live dashboard reads, streams and changes. Use TLS on untrusted networks. Keep the database, metrics and administrative interfaces private.
+- Bind development services to loopback by default. Explicitly enable private LAN access for the live dashboard. Require the installation's single local owner account for live dashboard reads, streams and changes. Use locally trusted HTTPS and WSS for deployed dashboard and LAN device traffic. Follow the [authentication and threat model](architecture.md#authentication-and-threat-model). Keep the database, metrics and administrative interfaces private.
 - Prefer loopback for the local renderer. Use authenticated LAN access for a separate host. In both cases use separate read-only device credentials and keep rendering independent of browser sessions. Protect cookie-based mutations against CSRF, keep tokens out of URLs, redact sensitive headers and document credential rotation. See [access boundaries](architecture.md#access-boundaries).
 - Validate all user input, limit request sizes, enforce WebSocket origin and connection limits, and keep provider secrets in environment or protected runtime secret storage. `.env.example` contains placeholders only; `.gitignore` excludes local secrets. Do not send keys or private payloads to coding agents.
 - Document one native development path based on ADR-003. Use `systemd` for Pi autostart and recovery, isolate GPIO permissions and keep the backend unprivileged. Document log inspection and database backup/restore. Any public demo uses synthetic data only.
@@ -238,7 +238,7 @@ Each milestone defines an ordered set of issue-sized tasks. Track milestone and 
 - Implement Python network client and renderer interface; fake framebuffer produces deterministic test output.
 - Run one-panel hardware spike; verify driver, panel scan, power and rendering. Approve final chain configuration and enclosure before scaling.
 - Implement text layout, continuous scrolling, independent refresh cadence, brightness and state indicators through the versioned server protocol. Test blanking and restoring the panel without losing settings.
-- Configure systemd, credential loading, reconnect/backoff and graceful stop; test missing backend, power cycle and network interruption.
+- Configure systemd, persistent renderer credential loading, reconnect/backoff and graceful stop. Test missing backend, power cycle, service crashes and network interruption. Verify recovery without an owner login and preserve the saved display state.
 - Assemble full display if approved; record actual dimensions, power specification and demo video.
 
 **Gate:** device consumes same synthetic/live server contract as browser, renders legibly, recovers automatically, and passes at least a two-hour supervised hardware soak without crashes or concerning temperature/power behavior. If hardware is unavailable, complete simulator subtask but mark physical gate BLOCKED. Owner understands refresh vs feed cadence and demonstrates driver/config diagnosis.
@@ -249,7 +249,7 @@ Each milestone defines an ordered set of issue-sized tasks. Track milestone and 
 - Conduct fault injection: upstream loss, slow client, malformed message, database unavailable, restart, stale feed, session transition and invalid auth.
 - Monitor clock accuracy during operation. Inject drift in both directions, clock jumps and loss of network time using a test clock. When time becomes unreliable, pause live updates, flag retained quotes as stale and expose the clock fault in health diagnostics. Verify automatic recovery after synchronization and fresh eligible data return. Record detection and recovery times in the runbook.
 - Reuse the M2 Go harness for the load and soak tests in section 6. Record the environment and results, address measured bottlenecks and exercise backup/restore and deployment rollback.
-- Review threat model, dependency and secret scan findings, LAN access, device permissions and public synthetic isolation; document remaining limitations.
+- Verify [unattended operation](architecture.md#unattended-operation), session expiry, device revocation and certificate renewal. Review threat model, dependency and secret scan findings, LAN access, device permissions and public synthetic isolation. Document remaining limitations.
 - Build versioned release artifacts and deploy to selected private host.
 
 **Gate:** targets in section 6 are met or explicitly revised with evidence before release, recovery runbook validated, no unresolved critical/high security findings without documented mitigation, all automated checks pass. Owner reviews the load-test methodology and fixes at least one real bottleneck or reliability defect.
